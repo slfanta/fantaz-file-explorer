@@ -13,8 +13,10 @@ $stateFile = Join-Path $stateDir 'associations-before.json'
 $exe = Join-Path $ApplicationDir 'doublecmd.exe'
 $classesRoot = 'Software\Classes'
 $winEClass = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
-$folderCommand = '"' + $exe + '" -T "%1"'
-$launchCommand = '"' + $exe + '"'
+# --client reuses the first instance, or starts it if none is running. -T by
+# itself only creates a tab within a newly launched, independent instance.
+$folderCommand = '"' + $exe + '" --client --no-splash -T "%1"'
+$launchCommand = '"' + $exe + '" --client --no-splash'
 $desired = [Collections.Generic.List[object]]::new()
 
 function Add-Setting([string]$Path, [string]$Name, [string]$Value) {
