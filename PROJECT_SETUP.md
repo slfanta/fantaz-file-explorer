@@ -198,7 +198,8 @@ spacing as Small detailed, with no information columns or file-selection marks.
 Right-click a local folder in either file pane and choose **Add to bookmarks**.
 The menu also adds selected folders; with no selected items it adds the current
 folder. Duplicates are ignored. Adding a bookmark makes the pane visible.
-Single-click a bookmark to open it in the **right** file pane. Right-click a
+Single-click a bookmark to open it in the fixed **left** file pane, the normal
+default pane, regardless of which pane was most recently used. Right-click a
 bookmark for **Remove from bookmarks**; this removes the saved link only.
 Drag a row between other rows to change its order. An insertion line marks the
 drop position. Unavailable folders remain bookmarked and show an explanatory

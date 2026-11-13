@@ -5026,10 +5026,10 @@ end;
 
 procedure TfrmMain.OpenBookmarkFolder(const Path: String);
 begin
-  if ChooseFileSource(FrameRight, Path) then
+  if ChooseFileSource(FrameLeft, Path) then
   begin
-    SetActiveFrame(fpRight);
-    FrameRight.SetFocus;
+    SetActiveFrame(fpLeft);
+    FrameLeft.SetFocus;
   end;
 end;
 
