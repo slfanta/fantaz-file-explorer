@@ -34,3 +34,9 @@ lib/
 # Application bundle for Mac OS
 *.app/
 .DS_Store
+
+# Local build toolchains, logs, and portable distributions
+/.tools/
+/build-logs/
+/dist/
+/*.sfx

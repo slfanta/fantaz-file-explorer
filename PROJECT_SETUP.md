@@ -31,10 +31,11 @@ stalled. No global Git settings were changed.
 
 ## Building on Windows x64
 
-The upstream Windows build uses Lazarus and Free Pascal. At setup,
-`lazbuild`, `lazarus`, and `fpc` were not found on PATH, so compilation was not run.
-Install a Windows x64 Lazarus toolchain with its matching Free Pascal compiler
-before building. Upstream CI uses stable Lazarus; also consult the development
+The upstream Windows build uses Lazarus and Free Pascal. Initially these tools
+were not found on PATH. A local Lazarus 4.8 / Free Pascal 3.2.2 Win64 toolchain
+has since been extracted to `.tools/lazarus`, and the portable application has
+been compiled successfully. The toolchain and its configuration stay in ignored
+workspace directories. Upstream CI uses stable Lazarus; consult the development
 documentation linked from `README.md` for current requirements.
 
 With the toolchain installed, set `LAZARUS_HOME` to its actual installation
@@ -51,6 +52,58 @@ $env:LCL_PLATFORM = 'win32'
 The `release` mode builds the components, plugins, and application. See
 `build.bat` for other modes. Fetch full history before using packaging scripts
 that calculate version information from Git history.
+
+## Portable Windows x64 build
+
+Upstream `install/create_packages.bat` supports Inno Setup EXE installers,
+WiX MSI installers, and a portable ZIP. Its portable package includes the empty
+`settings/doublecmd.inf` marker, which keeps configuration beside the application.
+
+Run the portable build without the installer compilers:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build-portable.ps1
+```
+
+The execution-policy option applies only to this PowerShell process. The script
+uses the local toolchain by default; an existing matching installation can be
+selected with `-LazarusDir C:\lazarus`. It requires 7-Zip at
+`C:\Program Files\7-Zip\7z.exe`, or an explicit `-SevenZip` path.
+
+The script compiles the upstream component and plugin lists, builds the
+application in the upstream `DarkWin` mode, extracts debug line information,
+and stages files using `install/windows/install.bat`. Runtime libraries come
+from the same `doublecmd/external` archive used by upstream Windows CI.
+
+Outputs are under `dist/`:
+
+- `doublecmd-1.3.0-<timestamp>.x86_64-win64-portable.zip`: portable distribution.
+- The matching directory contains `doublecmd/doublecmd.exe`, ready to run.
+- The ZIP's `.sha256` companion records the archive checksum.
+- `doublecmd/BUILD-INFO.json` records the source commit, workspace commit,
+  toolchain versions, shallow-history state, and runtime archive checksum.
+
+Each build has logs under `build-logs/portable-<timestamp>/`. Tool downloads,
+compiler configuration, and smoke-test extraction live under `.tools/`.
+These directories and generated distributions are excluded from Git.
+
+This is a development build of upstream `master` (1.3.0), not the published
+1.2.11 release. Because the upstream checkout is shallow, the revision number
+displayed by the application is the local Git commit count.
+
+Validation performed: the application and plugins compiled without errors;
+7-Zip verified the ZIP; all 23 packaged native executables, DLLs, and plugins
+were confirmed as x64 PE images. A copy extracted from the ZIP opened both
+file panels, closed normally, and wrote configuration to its own
+`settings/doublecmd.xml`. Upstream compiler warnings remain; no upstream
+application source changes were needed. Full application feature testing was
+not performed.
+
+The local toolchain was extracted with innoextract 1.9 from the official
+`lazarus-4.8-fpc-3.2.2-win64.exe` installer on SourceForge. The installer SHA256 is
+`ED25EE171D55E23CF14E0633159FDD2325EFBA56E186F8AB817AD3BF97D267D7`.
+The build script generates the extracted compiler's missing `fpc.cfg` and a
+workspace-specific Lazarus configuration automatically.
 
 ## Revision checkpoints
 
