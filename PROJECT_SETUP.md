@@ -225,6 +225,28 @@ installation, preserving settings, cache and bookmarks. `-WaitForExit` waits
 for the installed process to exit, without closing it. The update keeps a backup
 and records its status under the installed application's `.update` directory.
 
+### Responsive folder context menus on Windows
+
+The frozen installed process was inspected with GDB. Its main thread was blocked
+inside Baidu Netdisk's `YunShellExtV164.dll` during native shell-menu construction,
+with other threads waiting for the loader/COM. The block happened before Windows
+could display the menu.
+
+Windows file-pane selections containing local folders now use Double Commander's
+own popup menu. It includes Open, Open Folder in a New Tab, Add to bookmarks,
+clipboard actions, Copy, Move, Rename, Delete and Show File Properties. Opening
+this menu does not bind a Windows shell context menu or load its extensions.
+Third-party shell-extension commands are consequently absent from folder menus.
+File-only and background menus keep their existing behavior. Explicitly opening
+Properties still requests the native Windows property dialog.
+
+Validation: a full Windows x64 DarkWin rebuild passed. In an isolated test
+configuration, folder right-click menus opened successfully in both file panes;
+Add to bookmarks saved the clicked folder, and Open navigated the correct pane.
+The process remained responsive and did not load `YunShellExtV164.dll`. The test
+instance exited normally. No other project's files or shell-handler registrations
+were changed. Upstream compiler warnings remain.
+
 Follow `AGENTS.md`: each completed revision gets a new descriptive commit and a
 new increasing `checkpoint/NNNN-short-description` tag. To inspect checkpoints:
 

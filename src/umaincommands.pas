@@ -44,6 +44,8 @@ type
    FCommands: TFormCommands;
    FOriginalNumberOfTabs: integer;
    FTabsMenu: TPopupMenu;
+   FFolderContextMenu: TPopupMenu;
+   procedure ShowFolderContextMenu(Panel: TFileView; X, Y: Integer);
 
    // Helper routines
    procedure TryGetParentDir(FileView: TFileView; var SelectedFiles: TFiles);
@@ -766,6 +768,52 @@ begin
   AFileView.UpdateView;
 end;
 
+procedure TMainCommands.ShowFolderContextMenu(Panel: TFileView; X, Y: Integer);
+
+  procedure AddAction(Action: TCustomAction);
+  var
+    Item: TMenuItem;
+  begin
+    Item := TMenuItem.Create(FFolderContextMenu);
+    Item.Action := Action;
+    FFolderContextMenu.Items.Add(Item);
+  end;
+
+  procedure AddSeparator;
+  var
+    Item: TMenuItem;
+  begin
+    Item := TMenuItem.Create(FFolderContextMenu);
+    Item.Caption := '-';
+    FFolderContextMenu.Items.Add(Item);
+  end;
+
+begin
+  // Native shell-menu construction loads registered folder shell extensions
+  // into the GUI process. A handler blocked in DllMain can deadlock the whole
+  // application before the menu exists. Folder actions need no shell binding.
+  if FFolderContextMenu = nil then
+  begin
+    FFolderContextMenu := TPopupMenu.Create(Self);
+    AddAction(frmMain.actOpen);
+    AddAction(frmMain.actOpenDirInNewTab);
+    AddAction(frmMain.actAddToBookmarks);
+    AddSeparator;
+    AddAction(frmMain.actCutToClipboard);
+    AddAction(frmMain.actCopyToClipboard);
+    AddAction(frmMain.actPasteFromClipboard);
+    AddSeparator;
+    AddAction(frmMain.actCopy);
+    AddAction(frmMain.actRename);
+    AddAction(frmMain.actRenameOnly);
+    AddAction(frmMain.actDelete);
+    AddSeparator;
+    AddAction(frmMain.actFileProperties);
+  end;
+  Panel.SetFocus;
+  FFolderContextMenu.PopUp(X, Y);
+end;
+
 procedure TMainCommands.DoContextMenu(Panel: TFileView; X, Y: Integer; Background: Boolean; UserWishForContextMenu:TUserWishForContextMenu);
 var
   Index: Integer;
@@ -837,6 +885,15 @@ begin
             Panel.FileSource.GetLocalName(aFile);
           end;
         end;
+        {$IFDEF MSWINDOWS}
+        if not Background then
+          for Index := 0 to aFiles.Count - 1 do
+            if aFiles[Index].IsDirectory or aFiles[Index].IsLinkToDirectory then
+            begin
+              ShowFolderContextMenu(Panel, X, Y);
+              Exit;
+            end;
+        {$ENDIF}
         ShowContextMenu(frmMain, aFiles, X, Y, Background, nil, UserWishForContextMenu);
       except
         on e: EContextMenuException do
