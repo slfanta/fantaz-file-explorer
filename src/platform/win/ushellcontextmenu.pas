@@ -649,6 +649,14 @@ begin
         MenuItem.Action:= frmMain.actAddToStash;
         PopupMenu.Items.Add(MenuItem);
       end;
+      if (not Background) and Assigned(Files) and (Files.Count > 0) and
+         (FUserWishForContextMenu = uwcmComplete) and
+         (Files[0].IsDirectory or Files[0].IsLinkToDirectory) and (Files[0].Name <> '..') then
+      begin
+        MenuItem := TMenuItem.Create(PopupMenu);
+        MenuItem.Action := frmMain.actAddToBookmarks;
+        PopupMenu.Items.Add(MenuItem);
+      end;
     except
       on e: EOleError do
         raise EContextMenuException.Create(e.Message);

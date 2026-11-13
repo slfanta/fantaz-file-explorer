@@ -244,6 +244,8 @@ type
    procedure cm_RightBriefView(const Params: array of string);
    procedure cm_ColumnsView(const Params: array of string);
    procedure cm_SmallDetailedView(const Params: array of string);
+   procedure cm_AddToBookmarks(const Params: array of string);
+   procedure cm_ToggleBookmarksPane(const Params: array of string);
    procedure cm_LeftColumnsView(const Params: array of string);
    procedure cm_RightColumnsView(const Params: array of string);
    procedure cm_ThumbnailsView(const Params: array of string);
@@ -2316,6 +2318,30 @@ begin
       ActiveFrame.SetFocus;
     end;
   end;
+end;
+
+procedure TMainCommands.cm_AddToBookmarks(const Params: array of string);
+var
+  Files: TFiles;
+  I: Integer;
+begin
+  if not (fspDirectAccess in frmMain.ActiveFrame.FileSource.Properties) then Exit;
+  Files := frmMain.ActiveFrame.CloneSelectedOrActiveFiles;
+  try
+    if Files.Count = 0 then
+      frmMain.AddFolderBookmark(frmMain.ActiveFrame.CurrentPath)
+    else
+      for I := 0 to Files.Count - 1 do
+        if Files[I].IsDirectory or Files[I].IsLinkToDirectory then
+          if Files[I].Name <> '..' then frmMain.AddFolderBookmark(Files[I].FullPath);
+  finally
+    Files.Free;
+  end;
+end;
+
+procedure TMainCommands.cm_ToggleBookmarksPane(const Params: array of string);
+begin
+  frmMain.ToggleBookmarksPane;
 end;
 
 procedure TMainCommands.cm_SmallDetailedView(const Params: array of string);

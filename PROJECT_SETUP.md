@@ -188,6 +188,42 @@ visual checks of the blue selection update and the Brief/Thumbnails variants;
 those changes share the compiled grid implementation. Upstream compiler warnings
 remain. No other project's files were changed for this revision.
 
+### Folder bookmarks
+
+The **Bookmarks** main menu sits next to Favorites. **Show bookmarks pane**
+toggles a resizable pane to the left of the directory tree and the two file
+panels. Folder rows use the same regular 9-point text, small icons and compact
+spacing as Small detailed, with no information columns or file-selection marks.
+
+Right-click a local folder in either file pane and choose **Add to bookmarks**.
+The menu also adds selected folders; with no selected items it adds the current
+folder. Duplicates are ignored. Adding a bookmark makes the pane visible.
+Single-click a bookmark to open it in the **right** file pane. Right-click a
+bookmark for **Remove from bookmarks**; this removes the saved link only.
+Drag a row between other rows to change its order. An insertion line marks the
+drop position. Unavailable folders remain bookmarked and show an explanatory
+message when opened.
+
+Folders, manual order, pane visibility and width persist in
+`settings/bookmarks.json` for the portable installation. The document includes
+an entry kind for future extension to files; the current module only accepts
+folders. Writes retain a `.previous` document, and an interrupted publication
+can load that prior document. Malformed/unsupported documents are preserved
+and are never silently overwritten by adding a bookmark.
+
+`tests/folderbookmarks_test.lpr` checks persistence, duplicate normalization,
+insertion-order moves, Unicode paths, removal without deleting folders,
+unavailable paths, interrupted-save recovery and malformed-data preservation.
+Compile it with FPC using `src` and the Lazarus LazUtils compiled units on the
+unit path, and pass a new isolated fixture directory to the test executable.
+Tests and the Windows x64 portable build passed. Final interactive bookmark
+checks remain unverified because desktop automation was stopped by the user.
+
+`tools/update-portable.ps1` applies a built portable directory to the stable
+installation, preserving settings, cache and bookmarks. `-WaitForExit` waits
+for the installed process to exit, without closing it. The update keeps a backup
+and records its status under the installed application's `.update` directory.
+
 Follow `AGENTS.md`: each completed revision gets a new descriptive commit and a
 new increasing `checkpoint/NNNN-short-description` tag. To inspect checkpoints:
 

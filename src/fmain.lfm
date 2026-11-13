@@ -1404,6 +1404,15 @@ object frmMain: TfrmMain
         Action = actConfigFavoriteTabs
       end
     end
+    object mnuBookmarks: TMenuItem
+      Caption = '&Bookmarks'
+      object mnuBookmarksShowPane: TMenuItem
+        Action = actToggleBookmarksPane
+      end
+      object mnuBookmarksAddFolder: TMenuItem
+        Action = actAddToBookmarks
+      end
+    end
     object mnuShow: TMenuItem
       Caption = '&Show'
       object mnuBriefView: TMenuItem
@@ -2324,6 +2333,20 @@ object frmMain: TfrmMain
       Caption = 'Thumbnails'
       GroupIndex = 6
       Hint = 'Thumbnails View'
+      OnExecute = actExecute
+    end
+    object actAddToBookmarks: TAction
+      Tag = 1
+      Category = 'Active Panel'
+      Caption = 'Add to bookmarks'
+      Hint = 'Bookmark the selected folders or the current folder'
+      OnExecute = actExecute
+    end
+    object actToggleBookmarksPane: TAction
+      Tag = 1
+      Category = 'Active Panel'
+      Caption = 'Show bookmarks pane'
+      AutoCheck = True
       OnExecute = actExecute
     end
     object actSmallDetailedView: TAction

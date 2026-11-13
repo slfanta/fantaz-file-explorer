@@ -60,7 +60,7 @@ uses
   , uDarwinApplication
   , uDarwinFileView
   {$ENDIF}
-  , Types, LMessages;
+  , Types, LMessages, uBookmarksPane;
 
 type
 
@@ -118,6 +118,8 @@ type
     actCmdLinePrev: TAction;
     actBriefView: TAction;
     actColumnsView: TAction;
+    actAddToBookmarks: TAction;
+    actToggleBookmarksPane: TAction;
     actSmallDetailedView: TAction;
     actChangeDirToHome: TAction;
     actCopyFileDetailsToClip: TAction;
@@ -267,6 +269,9 @@ type
     mnuCreateNewFavoriteTabs: TMenuItem;
     mnuReloadActiveFavoriteTabs: TMenuItem;
     mnuFavoriteTabs: TMenuItem;
+    mnuBookmarks: TMenuItem;
+    mnuBookmarksShowPane: TMenuItem;
+    mnuBookmarksAddFolder: TMenuItem;
     mnuCloseDuplicateTabs: TMenuItem;
     miCloseDuplicateTabs: TMenuItem;
     mnuTreeView: TMenuItem;
@@ -733,6 +738,10 @@ type
     cmdConsole: TVirtualTerminal;
     FCommands: TMainCommands;
     FInitializedView: Boolean;
+    FBookmarksPane: TBookmarksPane;
+    FBookmarksSplitter: TSplitter;
+    procedure OpenBookmarkFolder(const Path: String);
+  private
     FMainToolBarDropTarget: TDragDropTargetHelper;
     FMiddleToolBarDropTarget: TDragDropTargetHelper;
     {en
@@ -953,6 +962,8 @@ type
     property Commands: TMainCommands read FCommands implements IFormCommands;
     property SelectedPanel: TFilePanelSelect read PanelSelected write SetPanelSelected;
     property LeftTabs: TFileViewNotebook read nbLeft;
+    procedure AddFolderBookmark(const Path: String);
+    procedure ToggleBookmarksPane;
     property RightTabs: TFileViewNotebook read nbRight;
     property MainSplitterPos: Double read FMainSplitterPos write SetMainSplitterPos;
     property StaticTitle: String read sStaticTitleBarString write sStaticTitleBarString;
@@ -1254,6 +1265,18 @@ begin
   {$ENDIF}
 
   LoadTabs;
+
+  FBookmarksPane := TBookmarksPane.Create(Self, gpCfgDir + 'bookmarks.json');
+  // Align before the optional directory tree as well as both file panes.
+  FBookmarksPane.Left := -FBookmarksPane.Width;
+  FBookmarksPane.Parent := Self;
+  FBookmarksPane.OnOpenFolder := @OpenBookmarkFolder;
+  FBookmarksSplitter := TSplitter.Create(Self);
+  FBookmarksSplitter.Parent := Self;
+  FBookmarksSplitter.Align := alLeft;
+  FBookmarksSplitter.Left := FBookmarksPane.Width;
+  FBookmarksSplitter.Visible := FBookmarksPane.Visible;
+  actToggleBookmarksPane.Checked := FBookmarksPane.Visible;
 
   // Must be after LoadTabs
   TDriveWatcher.Initialize(GetWindowHandle(Application.MainForm));
@@ -1838,6 +1861,12 @@ end;
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
   DCDebug('Destroying main form');
+  if Assigned(FBookmarksPane) then
+  try
+    FBookmarksPane.SavePreferences;
+  except
+    on E: Exception do DCDebug('Cannot save bookmark pane preferences: ' + E.Message);
+  end;
 
   if Assigned(HotMan) then
   begin
@@ -4993,6 +5022,38 @@ begin
     actThumbnailsView.Checked:= True;
   if Assigned(onFileViewUpdated) then
     onFileViewUpdated(AFileView);
+end;
+
+procedure TfrmMain.OpenBookmarkFolder(const Path: String);
+begin
+  if ChooseFileSource(FrameRight, Path) then
+  begin
+    SetActiveFrame(fpRight);
+    FrameRight.SetFocus;
+  end;
+end;
+
+procedure TfrmMain.AddFolderBookmark(const Path: String);
+begin
+  if not Assigned(FBookmarksPane) then Exit;
+  try
+    FBookmarksPane.AddFolder(Path);
+    if not FBookmarksPane.Visible then ToggleBookmarksPane;
+  except
+    on E: Exception do MessageDlg('Bookmarks', E.Message, mtError, [mbOK], 0);
+  end;
+end;
+
+procedure TfrmMain.ToggleBookmarksPane;
+begin
+  if not Assigned(FBookmarksPane) then Exit;
+  try
+    FBookmarksPane.TogglePane;
+  except
+    on E: Exception do MessageDlg('Bookmarks', E.Message, mtError, [mbOK], 0);
+  end;
+  FBookmarksSplitter.Visible := FBookmarksPane.Visible;
+  actToggleBookmarksPane.Checked := FBookmarksPane.Visible;
 end;
 
 procedure TfrmMain.UpdateShellTreeView;

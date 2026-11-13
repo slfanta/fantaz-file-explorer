@@ -934,6 +934,12 @@ begin
         mi:= TMenuItem.Create(Self);
         mi.Action:= frmMain.actAddToStash;
         Self.Items.Add(mi);
+        if aFile.IsDirectory or aFile.IsLinkToDirectory then
+        begin
+          mi := TMenuItem.Create(Self);
+          mi.Action := frmMain.actAddToBookmarks;
+          Self.Items.Add(mi);
+        end;
       end;
 
       if FUserWishForContextMenu = uwcmComplete then
