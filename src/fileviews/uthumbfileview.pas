@@ -112,7 +112,7 @@ type
 implementation
 
 uses
-  LCLIntf, LCLType, LMessages, Graphics, Math, StdCtrls, uFileSourceProperty,
+  Forms, fMain, LCLIntf, LCLType, LMessages, Graphics, Math, StdCtrls, uFileSourceProperty,
   uGlobs, uPixMapManager;
 
 { TFileThumbnailsRetriever }
@@ -265,6 +265,7 @@ end;
 procedure TThumbDrawGrid.MouseUp(Button: TMouseButton; Shift: TShiftState; X,
   Y: Integer);
 begin
+  if EndBoxSelection(Button, X, Y) then Exit;
   if Button = mbLeft then
     self.doCellClick( Shift, X, Y );
   inherited MouseUp(Button, Shift, X, Y);
@@ -662,6 +663,14 @@ end;
 procedure TThumbFileView.dgPanelMouseWheel(Sender: TObject; Shift: TShiftState;
   WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
 begin
+  if Shift = [ssShift] then
+  begin
+    SetFocus;
+    if WheelDelta < 0 then WheelDelta := -1 else WheelDelta := 1;
+    Application.QueueAsyncCall(@frmMain.Commands.QueueDetailedZoom, WheelDelta);
+    Handled := True;
+    Exit;
+  end;
   // Always scroll by one row
   if WheelDelta < 0 then
     WheelDelta:= dgPanel.DefaultRowHeight

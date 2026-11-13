@@ -233,6 +233,7 @@ type
     FFileFilter: String;
     FAllDisplayFiles: TDisplayFiles;    //<en List of all files that can be displayed
     FFiles: TDisplayFiles;              //<en List of displayed files (filtered)
+    FExplicitSelection: Boolean;       // Empty explicit selections have no operation target.
     FSavedSelection: TStringListEx;
     FSortingProperties: TFilePropertiesTypes;
 
@@ -1718,7 +1719,7 @@ begin
 
   Result.Flat := FFlatView;
   // If no files are selected, add currently active file if it is valid.
-  if (Result.Count = 0) then
+  if (Result.Count = 0) and not FExplicitSelection then
   begin
     aFile := GetActiveDisplayFile;
     if IsItemValid(aFile) then
@@ -1733,7 +1734,7 @@ begin
   Result := CloneSelectedDirectories;
 
   // If no directory(ies) is(are) selected, add currently active directory if it is valid.
-  if (Result.Count = 0) then
+  if (Result.Count = 0) and not FExplicitSelection then
   begin
     aFile := GetActiveDisplayFile;
     if IsItemValid(aFile) then

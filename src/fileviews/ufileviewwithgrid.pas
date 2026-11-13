@@ -256,6 +256,7 @@ begin
   FLastMouseScrollTime := 0;
 
   if FFileView.IsLoadingFileList then Exit;
+  if StartBoxSelection(Button, Shift, X, Y) then Exit;
 
 {$IF DECLARED(lcl_fullversion) and (lcl_fullversion >= 093100)}
   // Don't scroll partially visible cells on mouse click
@@ -291,6 +292,7 @@ var
   BackgroundClick: Boolean;
   Point: TPoint;
 begin
+  if EndBoxSelection(Button, X, Y) then Exit;
   if FFileView.IsLoadingFileList then Exit;
 
 {$IF DECLARED(lcl_fullversion) and (lcl_fullversion >= 093100)}
@@ -430,37 +432,17 @@ begin
     if (TextColor = clDefault) or (TextColor = clNone) then
       TextColor := ForeColor;
 
+    // The caret is a focus position, not a second selection set.
     if AFile.Selected then
     begin
-      if gUseInvertedSelection then
-        begin
-          //------------------------------------------------------
-          if IsCursor OR (IsCursorInactive AND gUseInactiveSelColor) then
-            begin
-              TextColor := InvertColor(CursorText);
-            end
-          else
-            begin
-              if FFileView.Active OR (not gUseInactiveSelColor) then
-                BackgroundColor := MarkColor
-              else
-                BackgroundColor := InactiveMarkColor;
-              TextColor := BackColor;
-            end;
-          //------------------------------------------------------
-        end
-      else
-        begin
-          if FFileView.Active OR (not gUseInactiveSelColor) then
-            TextColor := MarkColor
-          else
-            TextColor := InactiveMarkColor;
-        end;
+      BackgroundColor := CursorColor;
+      TextColor := CursorText;
     end
-    else if IsCursor then
-      begin
-        TextColor := CursorText;
-      end;
+    else if FFileView.FExplicitSelection or FFileView.HasSelectedFiles then
+    begin
+      if odd(ARow) then BackgroundColor := BackColor else BackgroundColor := BackColor2;
+    end
+    else if IsCursor then TextColor := CursorText;
   end;
   BackgroundColor := FFileView.DimColor(BackgroundColor);
 

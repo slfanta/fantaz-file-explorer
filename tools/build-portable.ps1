@@ -105,7 +105,14 @@ try {
     $runtimeRoot = Join-Path $repoRoot '.tools\runtime'
     Invoke-BuildTool -Label 'extract-runtime' -Program $SevenZip -Arguments @('x', '-y', "-o$runtimeRoot", $runtimeArchive)
     $runtimeDir = Join-Path $runtimeRoot 'windows\lib\x86_64'
-    Get-ChildItem -LiteralPath $runtimeDir -File | Copy-Item -Destination $repoRoot -Force
+    foreach ($runtimeFile in Get-ChildItem -LiteralPath $runtimeDir -File) {
+        $destination = Join-Path $repoRoot $runtimeFile.Name
+        # An isolated test instance may still have unchanged runtime DLLs open.
+        if ((Test-Path -LiteralPath $destination) -and
+            (Get-FileHash -LiteralPath $destination).Hash -eq
+            (Get-FileHash -LiteralPath $runtimeFile.FullName).Hash) { continue }
+        Copy-Item -LiteralPath $runtimeFile.FullName -Destination $destination -Force
+    }
 
     [xml]$project = Get-Content -LiteralPath 'src\doublecmd.lpi' -Encoding UTF8
     $versionInfo = $project.CONFIG.ProjectOptions.VersionInfo

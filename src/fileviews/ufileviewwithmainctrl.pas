@@ -161,6 +161,8 @@ type
     tmRenameFile: TTimer;
     FMouseRename: Boolean;
     FMouseFocus: Boolean;
+    FExplorerAnchorIndex: PtrInt;
+    FPlainClickIndex: PtrInt;
 {$IF NOT (DEFINED(LCLWIN32) OR DEFINED(LCLCOCOA))}
     FMouseEnter: Boolean;
 {$ENDIF}
@@ -253,7 +255,7 @@ uses
   Gtk2Proc,  // for ReleaseMouseCapture
   GTK2Globals,  // for DblClickTime
 {$ENDIF}
-  LCLIntf, LCLProc, LazUTF8, Forms, Dialogs, Buttons, DCOSUtils, DCStrUtils,
+  Math, LCLIntf, LCLProc, LazUTF8, Forms, Dialogs, Buttons, DCOSUtils, DCStrUtils,
   fMain, uShowMsg, uLng, uFileProperty, uFileSourceOperationTypes,
   uGlobs, uInfoToolTip, uFileSystemFileSource, uFileSourceUtil,
   uArchiveFileSourceUtil, uFormCommands, uKeyboard, uFileSourceSetFilePropertyOperation,
@@ -522,6 +524,8 @@ end;
 
 procedure TFileViewWithMainCtrl.CreateDefault(AOwner: TWinControl);
 begin
+  FExplorerAnchorIndex := -1;
+  FPlainClickIndex := -1;
   FDropFileIndex := -1;
   FHintFileIndex := -1;
 {$IFDEF LCLGTK2}
@@ -985,8 +989,9 @@ procedure TFileViewWithMainCtrl.MainControlMouseDown(Sender: TObject; Button: TM
 var
   FileIndex: PtrInt;
   AtFileList: Boolean;
-  AFile, APreviousFile: TDisplayFile;
+  AFile: TDisplayFile;
 begin
+  FPlainClickIndex := -1;
   SetDragCursor(Shift);
   FMainControlMouseDownPoint:= Classes.Point(X, Y);
   if gRenameConfirmMouse and edtRename.Visible then
@@ -1033,69 +1038,47 @@ begin
       mbRight:
       begin
         SetActiveFile(FileIndex, False);
-
-        if gMouseSelectionEnabled and (gMouseSelectionButton = 1) then
+        FExplicitSelection := True;
+        if not AFile.Selected then
         begin
-          FMouseSelectionStartIndex := FileIndex;
-          FMouseSelectionLastState := not AFile.Selected;
-          tmContextMenu.Enabled:= True; // start context menu timer
-          MarkFile(AFile, FMouseSelectionLastState, False);
-          DoSelectionChanged(FileIndex);
-          SetCaptureControl(MainControl);
+          MarkFiles(False);
+          MarkFile(AFile, True);
         end;
       end;
 
       mbLeft:
       begin
-        if gMouseSelectionEnabled then
-        begin
-          if ssModifier in Shift then
-            begin
-              // if there is no selected files then select also previous file
-              if not HasSelectedFiles then
-              begin
-                APreviousFile := GetActiveDisplayFile;
-                if Assigned(APreviousFile) and (APreviousFile <> AFile) then
-                  MarkFile(APreviousFile, True, False);
-              end;
-              InvertFileSelection(AFile, False);
-              DoSelectionChanged(FileIndex);
-            end
-          else if ssShift in Shift then
-            begin
-              FRangeSelecting := True;
-              SelectRange(FileIndex);
-            end
+        FExplicitSelection := True;
+        FPlainClickIndex := -1;
+        tmRenameFile.Enabled := False;
+        FRenameFileIndex := -1;
+        BeginUpdate;
+        try
+          if ssShift in Shift then
+          begin
+            if not IsFileIndexInRange(FExplorerAnchorIndex) then FExplorerAnchorIndex := FileIndex;
+            if not (ssModifier in Shift) then MarkFiles(False);
+            MarkFiles(Min(FExplorerAnchorIndex, FileIndex), Max(FExplorerAnchorIndex, FileIndex), True);
+          end
+          else if ssModifier in Shift then
+          begin
+            InvertFileSelection(AFile, False);
+            FExplorerAnchorIndex := FileIndex;
+          end
           else begin
-            if FMouseRename then
+            FExplorerAnchorIndex := FileIndex;
+            // Preserve a selected group until release, so it can be dragged.
+            if not AFile.Selected then
             begin
-              APreviousFile := GetActiveDisplayFile;
-              // Start the rename file timer if the actual file is clicked again
-              if Assigned(APreviousFile) and (APreviousFile = AFile) then
-              begin
-                if AFile.FSFile.IsNameValid then
-                begin
-                  FRenameFileIndex := FileIndex;
-                  tmRenameFile.Enabled := True;
-                end;
-              end;
+              MarkFiles(False);
+              MarkFile(AFile, True, False);
             end;
-            // Select files/folders with a left click on their icons
-            if (gMouseSelectionIconClick > 0) and
-               (PtInRect(GetIconRect(FileIndex), Classes.Point(X, Y))) then
-            begin
-              InvertFileSelection(AFile, False);
-              DoSelectionChanged(FileIndex);
-              FMainControlMouseDown:= False;
-            end
-            //  If mark with left button enable
-            else if (gMouseSelectionButton = 0) then
-            begin
-              if not AFile.Selected then
-                MarkFiles(False);
-            end;
+            FPlainClickIndex := FileIndex;
           end;
-        end;//of mouse selection handler
+          Notify([fvnSelectionChanged]);
+        finally
+          EndUpdate;
+        end;
       end;
       else begin
         SetActiveFile(FileIndex);
@@ -1289,6 +1272,23 @@ begin
 
   if IsMouseSelecting and (GetCaptureControl = MainControl) then
     SetCaptureControl(nil);
+
+  if (Button = mbLeft) and (FPlainClickIndex >= 0) and not MainControl.Dragging then
+  begin
+    FileIndex := GetFileIndexFromCursor(X, Y, AtFileList);
+    if (FileIndex = FPlainClickIndex) and IsFileIndexInRange(FileIndex) then
+    begin
+      BeginUpdate;
+      try
+        MarkFiles(False);
+        MarkFile(FFiles[FileIndex], True, False);
+        Notify([fvnSelectionChanged]);
+      finally
+        EndUpdate;
+      end;
+    end;
+  end;
+  FPlainClickIndex := -1;
 
   // A single click is used to open items
   if (gMouseSingleClickStart > 0) and (Button = mbLeft) and
@@ -1836,6 +1836,9 @@ end;
 
 procedure TFileViewWithMainCtrl.AfterChangePath;
 begin
+  FExplicitSelection := False;
+  FExplorerAnchorIndex := -1;
+  FPlainClickIndex := -1;
   if edtRename.Visible then
   begin
     edtRename.Hide;

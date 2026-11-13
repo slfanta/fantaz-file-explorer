@@ -5,7 +5,7 @@ unit uBriefFileView;
 interface
 
 uses
-  Classes, SysUtils, Controls, LMessages, Grids, Graphics,
+  Classes, SysUtils, Controls, LMessages, Grids, Graphics, Forms,
   uDisplayFile, DCXmlConfig, uTypes,
   uFileView, uFileViewWithMainCtrl, uFileViewWithGrid,
 {$IFDEF DARWIN}
@@ -352,6 +352,7 @@ end;
 
 procedure TBriefDrawGrid.MouseUp(Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 begin
+  if EndBoxSelection(Button, X, Y) then Exit;
   if (Button = mbLeft) and self.doCellClick( Shift, X, Y ) then
   begin
     FBriefView.tmRenameFile.Enabled := False;
@@ -368,6 +369,12 @@ end;
 
 function TBriefDrawGrid.DoMouseWheelDown(Shift: TShiftState; MousePos: TPoint): Boolean;
 begin
+  if Shift = [ssShift] then
+  begin
+    FBriefView.SetFocus;
+    Application.QueueAsyncCall(@frmMain.Commands.QueueDetailedZoom, -1);
+    Exit(True);
+  end;
 
   if not FBriefView.IsLoadingFileList then
   begin
@@ -387,6 +394,12 @@ end;
 
 function TBriefDrawGrid.DoMouseWheelUp(Shift: TShiftState; MousePos: TPoint): Boolean;
 begin
+  if Shift = [ssShift] then
+  begin
+    FBriefView.SetFocus;
+    Application.QueueAsyncCall(@frmMain.Commands.QueueDetailedZoom, 1);
+    Exit(True);
+  end;
 
   if not FBriefView.IsLoadingFileList then
   begin

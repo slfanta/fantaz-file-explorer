@@ -108,6 +108,7 @@ type
     FColumnsSortDirections: TColumnsSortDirections;
     FFileNameColumn: Integer;
     FExtensionColumn: Integer;
+    FDetailsFontSize: Integer;
 
     pmColumnsMenu: TPopupMenu;
     dgPanel: TDrawGridEx;
@@ -213,6 +214,11 @@ type
 
     procedure UpdateColumnsView;
     procedure SetColumnSet(const AName: String);
+    function IsSmallDetailed: Boolean;
+    function DetailsIconSize: Integer;
+    procedure SetDetailsFont(AFont: TFont);
+    procedure ApplySmallDetailed(AFontSize: Integer = 9);
+    procedure ZoomSmallDetailed(Delta: Integer);
     procedure SetGridFunctionDim(ExternalDimFunction:TFunctionDime);
 
     property OnColumnResized: TColumnResized read FOnColumnResized write FOnColumnResized;
@@ -268,7 +274,9 @@ begin
   if Assigned(ColumnsViewNode) then
     ANode := ColumnsViewNode;
 
-  ActiveColm := AConfig.GetValue(ANode, 'ColumnsSet', 'Default');
+  ActiveColm := AConfig.GetValue(ANode, 'ColumnsSet', SMALL_DETAILED_COLUMNS);
+  FDetailsFontSize := EnsureRange(AConfig.GetValue(ANode, 'DetailsFontSize', 9), 9, 32);
+  if IsSmallDetailed then EnsureSmallDetailedColumns;
 
   // Load sorting options.
   ColumnsClass := GetColumnsClass;
@@ -308,6 +316,8 @@ begin
 
   ANode := AConfig.FindNode(ANode, 'ColumnsView', True);
   AConfig.ClearNode(ANode);
+
+  if IsSmallDetailed then AConfig.SetValue(ANode, 'DetailsFontSize', FDetailsFontSize);
 
   with FileSource do
   begin
@@ -382,6 +392,11 @@ var
   I: Integer;
 begin
   Handled:= True;
+  if (Shift = [ssShift]) or (IsSmallDetailed and gZoomWithCtrlWheel and (Shift = [ssCtrl])) then
+  begin
+    ZoomSmallDetailed(1);
+    Exit;
+  end;
   if not IsLoadingFileList then
   begin
 
@@ -409,6 +424,11 @@ var
   I: Integer;
 begin
   Handled:= True;
+  if (Shift = [ssShift]) or (IsSmallDetailed and gZoomWithCtrlWheel and (Shift = [ssCtrl])) then
+  begin
+    ZoomSmallDetailed(-1);
+    Exit;
+  end;
   if not IsLoadingFileList then
   begin
 
@@ -489,6 +509,7 @@ begin
     edtRename.Font.Name  := GetColumnsClass.GetColumnFontName(FFileNameColumn);
     edtRename.Font.Size  := GetColumnsClass.GetColumnFontSize(FFileNameColumn);
     edtRename.Font.Style := GetColumnsClass.GetColumnFontStyle(FFileNameColumn);
+    if IsSmallDetailed then SetDetailsFont(edtRename.Font);
 
     UpdateRenameFileEditPosition(withExt);
   end;
@@ -507,7 +528,7 @@ begin
   Inc(ARect.Bottom, 2);
 
   if (gShowIcons <> sim_none) and (FFileNameColumn = 0) then
-    Inc(ARect.Left, gIconsSize + 2);
+    Inc(ARect.Left, DetailsIconSize + 2);
 
   if Succ(FFileNameColumn) = FExtensionColumn then begin
     if withExt then begin
@@ -673,10 +694,10 @@ begin
   FileIndex:= FileIndex + dgPanel.FixedRows;
   Result := dgPanel.CellRect(0, FileIndex);
 
-  Result.Top:= Result.Top + (Result.Height - gIconsSize) div 2;
+  Result.Top:= Result.Top + (Result.Height - DetailsIconSize) div 2;
   Result.Left:= Result.Left + CELL_PADDING;
-  Result.Right:= Result.Left + gIconsSize;
-  Result.Bottom:= Result.Bottom + gIconsSize;
+  Result.Right:= Result.Left + DetailsIconSize;
+  Result.Bottom:= Result.Bottom + DetailsIconSize;
 end;
 
 procedure TColumnsFileView.SetRowCount(Count: Integer);
@@ -719,6 +740,7 @@ begin
         else
           SizePriority := 0;
         Width:= ColumnsClass.GetColumnWidth(X);
+        if IsSmallDetailed then Width := MulDiv(Width, FDetailsFontSize, 9);
         Title.Caption:= ColumnsClass.GetColumnTitle(X);
         AColumnsFunctions+= ColumnsClass.GetColumnFuncString(X);
       end;
@@ -843,6 +865,13 @@ var
   ColumnsClass: TPanelColumnsClass;
   OldFilePropertiesNeeded: TFilePropertiesTypes;
 begin
+  if IsSmallDetailed then
+    SetDetailsFont(dgPanel.Font)
+  else begin
+    dgPanel.Font.Name := gFonts[dcfMain].Name;
+    dgPanel.Font.Size := gFonts[dcfMain].Size;
+    dgPanel.Font.Style := gFonts[dcfMain].Style;
+  end;
   // If the ActiveColm set doesn't exist this will retrieve either
   // the first set or the default set.
   ColumnsClass := GetColumnsClass;
@@ -863,6 +892,51 @@ begin
     ReleaseBusy;
     Notify([fvnVisibleFilePropertiesChanged]);
   end;
+end;
+
+function TColumnsFileView.IsSmallDetailed: Boolean;
+begin
+  Result := ActiveColm = SMALL_DETAILED_COLUMNS;
+end;
+
+function TColumnsFileView.DetailsIconSize: Integer;
+begin
+  if IsSmallDetailed then
+    Result := MulDiv(16 * Max(9, FDetailsFontSize), Screen.PixelsPerInch, 9 * 96)
+  else
+    Result := gIconsSize;
+end;
+
+procedure TColumnsFileView.SetDetailsFont(AFont: TFont);
+begin
+  {$IFDEF MSWINDOWS}
+  AFont.Name := 'Segoe UI';
+  {$ELSE}
+  AFont.Name := 'default';
+  {$ENDIF}
+  AFont.Size := Max(9, FDetailsFontSize);
+  AFont.Style := [];
+  AFont.Quality := gFonts[dcfMain].Quality;
+end;
+
+procedure TColumnsFileView.ApplySmallDetailed(AFontSize: Integer);
+begin
+  EnsureSmallDetailedColumns;
+  FDetailsFontSize := EnsureRange(AFontSize, 9, 32);
+  SetColumnSet(SMALL_DETAILED_COLUMNS);
+  frmMain.UpdateFileView;
+end;
+
+procedure TColumnsFileView.ZoomSmallDetailed(Delta: Integer);
+var
+  FontSize: Integer;
+begin
+  if IsSmallDetailed then
+    FontSize := FDetailsFontSize
+  else
+    FontSize := Max(gFonts[dcfMain].Size,
+      MulDiv(gIconsSize, 9 * 96, 16 * Screen.PixelsPerInch));
+  ApplySmallDetailed(FontSize + Delta);
 end;
 
 procedure TColumnsFileView.SetColumnSet(const AName: String);
@@ -903,7 +977,8 @@ end;
 
 constructor TColumnsFileView.Create(AOwner: TWinControl; AFileSource: IFileSource; APath: String; AFlags: TFileViewFlags = []);
 begin
-  ActiveColm := 'Default';
+  EnsureSmallDetailedColumns;
+  ActiveColm := SMALL_DETAILED_COLUMNS;
   FOnColumnResized := nil;
   inherited Create(AOwner, AFileSource, APath, AFlags);
 end;
@@ -928,6 +1003,7 @@ end;
 
 procedure TColumnsFileView.CreateDefault(AOwner: TWinControl);
 begin
+  FDetailsFontSize := 9;
   DCDebug('TColumnsFileView.Create components');
 
   inherited CreateDefault(AOwner);
@@ -984,6 +1060,7 @@ begin
       FColumnsSortDirections := Self.FColumnsSortDirections;
 
       ActiveColm := Self.ActiveColm;
+      FDetailsFontSize := Self.FDetailsFontSize;
       ActiveColmSlave := nil;
       isSlave := False;
     end;
@@ -1070,7 +1147,10 @@ procedure TColumnsFileView.DoColumnResized(Sender: TObject;
         ColumnsView:= TColumnsFileView(Notebook.View[I]);
         if ColumnsView.ActiveColm = ActiveColm then
         begin
-          ColumnsView.dgPanel.ColWidths[ColumnIndex]:= ColumnNewSize;
+          if IsSmallDetailed then
+            ColumnsView.dgPanel.ColWidths[ColumnIndex] := MulDiv(ColumnNewSize, ColumnsView.FDetailsFontSize, 9)
+          else
+            ColumnsView.dgPanel.ColWidths[ColumnIndex]:= ColumnNewSize;
         end;
       end;
     end;
@@ -1079,6 +1159,7 @@ procedure TColumnsFileView.DoColumnResized(Sender: TObject;
 begin
   if gColumnsAutoSaveWidth then
   begin
+    if IsSmallDetailed then ColumnNewSize := MulDiv(ColumnNewSize, 9, FDetailsFontSize);
     GetColumnsClass.SetColumnWidth(ColumnIndex, ColumnNewSize);
     UpdateWidth(frmMain.LeftTabs);
     UpdateWidth(frmMain.RightTabs);
@@ -1100,6 +1181,8 @@ begin
     AFile.DisplayStrings.Add(ColumnsClass.GetColumnItemResultString(
       ACol, AFile, FileSource));
   end;
+  if IsSmallDetailed and (AFile.DisplayStrings.Count > 0) then
+    AFile.DisplayStrings[0] := AFile.DisplayName;
 end;
 
 procedure TColumnsFileView.EachViewUpdateColumns(AFileView: TFileView; UserData: Pointer);
@@ -1387,7 +1470,7 @@ procedure TDrawGridEx.UpdateView;
   begin
     // Start with height of the icons.
     if gShowIcons <> sim_none then
-      MaxFontHeight := gIconsSize;
+      MaxFontHeight := ColumnsView.DetailsIconSize;
 
     // Get columns settings.
     with (Parent as TColumnsFileView) do
@@ -1417,7 +1500,11 @@ procedure TDrawGridEx.UpdateView;
     Canvas.Font := OldFont;
     FreeAndNil(NewFont);
 
-    Result := MaxFontHeight + gExtraLineSpan;
+    if ColumnsView.IsSmallDetailed then
+      Result := Max(MaxFontHeight + MulDiv(2, Screen.PixelsPerInch, 96),
+                    MulDiv(20, Screen.PixelsPerInch, 96))
+    else
+      Result := MaxFontHeight + gExtraLineSpan;
   end;
 
   function CalculateTabHeaderHeight: Integer;
@@ -1436,7 +1523,9 @@ var
   TempRowHeight: Integer;
 begin
   Flat := gInterfaceFlat;
-  AutoFillColumns:= gAutoFillColumns;
+  // Explorer-style dividers keep their left edge fixed during resizing.
+  // AutoFill would compensate a dragged right edge by resizing another column.
+  AutoFillColumns:= gAutoFillColumns and not ColumnsView.IsSmallDetailed;
   GridVertLine:= gGridVertLine;
   GridHorzLine:= gGridHorzLine;
 
@@ -1453,7 +1542,7 @@ begin
 
     FixedRows := 1;
 
-    TabHeaderHeight := Max(gIconsSize, CalculateTabHeaderHeight);
+    TabHeaderHeight := Max(ColumnsView.DetailsIconSize, CalculateTabHeaderHeight);
     TabHeaderHeight := TabHeaderHeight + 2; // for borders
     if not gInterfaceFlat then
     begin
@@ -1510,8 +1599,9 @@ begin
     PixMapManager.DrawBitmap(
         PixMapManager.GetIconBySortingDirection(SortingDirection),
         Canvas,
-        aRect.Left, aRect.Top + (RowHeights[aRow] - gIconsSize) div 2);
-    aRect.Left += gIconsSize;
+        aRect.Left, aRect.Top + (RowHeights[aRow] - ColumnsView.DetailsIconSize) div 2,
+        ColumnsView.DetailsIconSize, ColumnsView.DetailsIconSize);
+    aRect.Left += ColumnsView.DetailsIconSize;
   end;
 
   if gColumnsTitleLikeValues then
@@ -1570,22 +1660,22 @@ var
     begin
       // center icon vertically
       params.iconRect.Left:= aRect.Left + CELL_PADDING;
-      params.iconRect.Top:= aRect.Top + (aRect.Height - gIconsSize) div 2;
-      params.iconRect.Width:= gIconsSize;
-      params.iconRect.Height:= gIconsSize;
+      params.iconRect.Top:= aRect.Top + (aRect.Height - ColumnsView.DetailsIconSize) div 2;
+      params.iconRect.Width:= ColumnsView.DetailsIconSize;
+      params.iconRect.Height:= ColumnsView.DetailsIconSize;
 
       if gShowHiddenDimmed and ColumnsView.FileSource.isHiddenFile(AFile.FSFile) then
         PixMapManager.DrawBitmapAlpha(AFile,
                                       Canvas,
                                       params.iconRect.Left,
-                                      params.iconRect.Top
+                                      params.iconRect.Top, ColumnsView.DetailsIconSize
                                      )
       else
         // Draw icon for a file
         PixMapManager.DrawBitmap(AFile,
                                  Canvas,
                                  params.iconRect.Left,
-                                 params.iconRect.Top
+                                 params.iconRect.Top, ColumnsView.DetailsIconSize, ColumnsView.DetailsIconSize
                                 );
 
       // Draw overlay icon for a file if needed
@@ -1593,7 +1683,7 @@ var
                                       FileSourceDirectAccess,
                                       Canvas,
                                       params.iconRect.Left,
-                                      params.iconRect.Top
+                                      params.iconRect.Top, ColumnsView.DetailsIconSize
                                       );
 
     end;
@@ -1603,12 +1693,12 @@ var
     if gCutTextToColWidth then
     begin
       targetWidth:= (aRect.Width) - 2*CELL_PADDING;
-      if (gShowIcons <> sim_none) then targetWidth:= targetWidth - gIconsSize - 2;
+      if (gShowIcons <> sim_none) then targetWidth:= targetWidth - ColumnsView.DetailsIconSize - 2;
       s:= FitFileName(s, Canvas, AFile.FSFile, targetWidth);
     end;
 
     if (gShowIcons <> sim_none) then
-      Canvas.TextOut(aRect.Left + CELL_PADDING + gIconsSize + 2, iTextTop, s)
+      Canvas.TextOut(aRect.Left + CELL_PADDING + ColumnsView.DetailsIconSize + 2, iTextTop, s)
     else
       Canvas.TextOut(aRect.Left + CELL_PADDING, iTextTop, s);
   end; //of DrawIconCell
@@ -1686,35 +1776,15 @@ var
 
     if AFile.Selected then
     begin
-      if ColumnsSet.GetColumnUseInvertedSelection(ACol) then
-        begin
-          //------------------------------------------------------
-          if IsCursor OR (IsCursorInactive AND ColumnsSet.GetColumnUseInactiveSelColor(ACol)) then
-            begin
-              TextColor := InvertColor(ColorToRGB(ColumnsSet.GetColumnCursorText(ACol)));
-            end
-          else
-            begin
-              if ColumnsView.Active OR (not ColumnsSet.GetColumnUseInactiveSelColor(ACol)) then
-                BackgroundColor := ColumnsSet.GetColumnMarkColor(ACol)
-              else
-                BackgroundColor := ColumnsSet.GetColumnInactiveMarkColor(ACol);
-              TextColor := ColumnsSet.GetColumnBackground(ACol);
-            end;
-          //------------------------------------------------------
-        end
-      else
-        begin
-          if ColumnsView.Active OR (not ColumnsSet.GetColumnUseInactiveSelColor(ACol)) then
-            TextColor := ColumnsSet.GetColumnMarkColor(ACol)
-          else
-            TextColor := ColumnsSet.GetColumnInactiveMarkColor(ACol);
-        end;
+      BackgroundColor := ColumnsSet.GetColumnCursorColor(ACol);
+      TextColor := ColumnsSet.GetColumnCursorText(ACol);
     end
-    else if IsCursor then
-      begin
-        TextColor := ColumnsSet.GetColumnCursorText(ACol);
-      end;
+    else if ColumnsView.FExplicitSelection or ColumnsView.HasSelectedFiles then
+    begin
+      if odd(ARow) then BackgroundColor := ColumnsSet.GetColumnBackground(ACol)
+      else BackgroundColor := ColumnsSet.GetColumnBackground2(ACol);
+    end
+    else if IsCursor then TextColor := ColumnsSet.GetColumnCursorText(ACol);
 
     BackgroundColor := ColumnsOwnDim(BackgroundColor);
 
@@ -1829,7 +1899,7 @@ var
       CellText := AFile.DisplayStrings[ACell.Col];
       CellWidth := Canvas.TextWidth(CellText) + 3*CELL_PADDING;
       if (ACell.Col = 0) and (gShowIcons <> sim_none) then
-        CellWidth := CellWidth + gIconsSize + 2;
+        CellWidth := CellWidth + ColumnsView.DetailsIconSize + 2;
 
       ColAlign := ColumnsSet.GetColumnAlign(ACell.Col);
       if (ColAlign = taLeftJustify) or (ACell.Col = 0) then
@@ -2029,7 +2099,7 @@ var
     currentText:= displayFiles[aRow-self.FixedRows].DisplayStrings[aCol];
     Result:= Canvas.TextWidth(currentText) + 2*CELL_PADDING + CELL_PADDING;
     if (gShowIcons <> sim_none) and (aCol=0) then
-      Result:= Result + gIconsSize + 2*CELL_PADDING;
+      Result:= Result + ColumnsView.DetailsIconSize + 2*CELL_PADDING;
   end;
 
 begin
@@ -2060,6 +2130,7 @@ var
   Background: Boolean;
 
 begin
+  if EndBoxSelection(Button, X, Y) then Exit;
   if ColumnsView.IsLoadingFileList then Exit;
 {$IFDEF LCLGTK2}
   // Workaround for two doubleclicks being sent on GTK.
@@ -2184,6 +2255,7 @@ begin
   FLastMouseScrollTime := 0;
 
   if ColumnsView.IsLoadingFileList then Exit;
+  if StartBoxSelection(Button, Shift, X, Y) then Exit;
 {$IFDEF LCLGTK2}
   // Workaround for two doubleclicks being sent on GTK.
   // MouseDown event is sent just before doubleclick, so if we drop
@@ -2258,6 +2330,7 @@ begin
   Canvas.Font.Size    := ColumnsSet.GetColumnFontSize(aCol);
   Canvas.Font.Style   := ColumnsSet.GetColumnFontStyle(aCol);
   Canvas.Font.Quality := ColumnsSet.GetColumnFontQuality(aCol);
+  if ColumnsView.IsSmallDetailed then ColumnsView.SetDetailsFont(Canvas.Font);
 end;
 
 
@@ -2349,6 +2422,12 @@ procedure TDrawGridEx.KeyDown(var Key: Word; Shift: TShiftState);
 var
   SavedKey: Word;
 begin
+  if FBoxSelecting and (Key = VK_ESCAPE) then
+  begin
+    FinishBoxSelection(True);
+    Key := 0;
+    Exit;
+  end;
   if ColumnsView.IsLoadingFileList then
   begin
     ColumnsView.HandleKeyDownWhenLoading(Key, Shift);

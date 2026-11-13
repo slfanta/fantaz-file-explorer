@@ -118,6 +118,7 @@ type
     actCmdLinePrev: TAction;
     actBriefView: TAction;
     actColumnsView: TAction;
+    actSmallDetailedView: TAction;
     actChangeDirToHome: TAction;
     actCopyFileDetailsToClip: TAction;
     actFlatView: TAction;
@@ -290,6 +291,7 @@ type
     mnuContextView: TMenuItem;
     mnuThumbnailsView: TMenuItem;
     mnuColumnsView: TMenuItem;
+    mnuSmallDetailedView: TMenuItem;
     mnuBriefView: TMenuItem;
     miLine33: TMenuItem;
     mnuAllOperStart: TMenuItem;
@@ -4979,7 +4981,12 @@ var
 begin
   AFileView:= ActiveFrame;
   if AFileView is TColumnsFileView then
-    actColumnsView.Checked:= True
+  begin
+    if TColumnsFileView(AFileView).IsSmallDetailed then
+      actSmallDetailedView.Checked := True
+    else
+      actColumnsView.Checked:= True;
+  end
   else if AFileView is TBriefFileView then
     actBriefView.Checked:= True
   else if AFileView is TThumbFileView then

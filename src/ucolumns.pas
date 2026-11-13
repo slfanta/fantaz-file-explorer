@@ -34,6 +34,7 @@ uses
 
 const
   FS_GENERAL = '<General>';
+  SMALL_DETAILED_COLUMNS = 'Small detailed';
 
 type
 
@@ -260,6 +261,7 @@ type
   end;
 
   function StrToAlign(str: String): TAlignment;
+  procedure EnsureSmallDetailedColumns;
 
 implementation
 
@@ -268,6 +270,22 @@ uses
 
 const
   JsonConfigVersion = 15;
+
+procedure EnsureSmallDetailedColumns;
+var
+  Columns: TPanelColumnsClass;
+begin
+  if ColSet.Items.IndexOf(SMALL_DETAILED_COLUMNS) >= 0 then Exit;
+  Columns := TPanelColumnsClass.Create;
+  Columns.AddDefaultEverything;
+  Columns.Clear;
+  Columns.Name := SMALL_DETAILED_COLUMNS;
+  Columns.Add(rsColName, '[DC().GETFILENAME{}]', MulDiv(300, Screen.PixelsPerInch, 96));
+  Columns.Add('Date modified', '[DC().GETFILETIME{M/d/yyyy hh:nn}]', MulDiv(145, Screen.PixelsPerInch, 96));
+  Columns.Add('Type', '[DC().GETFILETYPE{}]', MulDiv(135, Screen.PixelsPerInch, 96));
+  Columns.Add(rsColSize, '[DC().GETFILESIZE{}]', MulDiv(85, Screen.PixelsPerInch, 96), taRightJustify);
+  ColSet.Add(Columns);
+end;
 
 var
   LoadedConfigVersion: Integer;

@@ -104,6 +104,7 @@ type
    procedure DoMainFontZoom( const inc: Integer );
    function MainFontZoomIn: Boolean;
    function MainFontZoomOut: Boolean;
+   procedure QueueDetailedZoom(Data: PtrInt);
 
    //---------------------
 
@@ -242,6 +243,7 @@ type
    procedure cm_LeftBriefView(const Params: array of string);
    procedure cm_RightBriefView(const Params: array of string);
    procedure cm_ColumnsView(const Params: array of string);
+   procedure cm_SmallDetailedView(const Params: array of string);
    procedure cm_LeftColumnsView(const Params: array of string);
    procedure cm_RightColumnsView(const Params: array of string);
    procedure cm_ThumbnailsView(const Params: array of string);
@@ -2304,6 +2306,8 @@ begin
   with frmMain do
   begin
     GetParamValue(Params, 'columnset', AParam);
+    if (AParam = '') and (ActiveFrame is TColumnsFileView) and
+       TColumnsFileView(ActiveFrame).IsSmallDetailed then AParam := 'Default';
     if (ActiveFrame is TColumnsFileView) then
       TColumnsFileView(ActiveFrame).SetColumnSet(AParam)
     else begin
@@ -2312,6 +2316,23 @@ begin
       ActiveFrame.SetFocus;
     end;
   end;
+end;
+
+procedure TMainCommands.cm_SmallDetailedView(const Params: array of string);
+begin
+  if not (frmMain.ActiveFrame is TColumnsFileView) then cm_ColumnsView([]);
+  TColumnsFileView(frmMain.ActiveFrame).ApplySmallDetailed;
+  frmMain.ActiveFrame.SetFocus;
+end;
+
+procedure TMainCommands.QueueDetailedZoom(Data: PtrInt);
+begin
+  if not (frmMain.ActiveFrame is TColumnsFileView) then
+  begin
+    cm_SmallDetailedView([]);
+    if Data < 0 then Exit;
+  end;
+  TColumnsFileView(frmMain.ActiveFrame).ZoomSmallDetailed(Data);
 end;
 
 procedure TMainCommands.cm_LeftColumnsView(const Params: array of string);

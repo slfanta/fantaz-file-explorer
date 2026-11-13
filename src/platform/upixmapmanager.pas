@@ -282,7 +282,7 @@ type
     function GetBitmap(iIndex : PtrInt) : TBitmap;
     function DrawBitmap(iIndex: PtrInt; Canvas : TCanvas; X, Y: Integer) : Boolean;
     function DrawBitmap(AFile: TDisplayFile; Canvas : TCanvas; X, Y: Integer) : Boolean;
-    function DrawBitmapAlpha(AFile: TDisplayFile; Canvas : TCanvas; X, Y: Integer) : Boolean;
+    function DrawBitmapAlpha(AFile: TDisplayFile; Canvas : TCanvas; X, Y: Integer; Size: Integer = 0) : Boolean;
     {en
        Draws bitmap stretching it if needed to Width x Height.
        If Width is 0 then full bitmap width is used.
@@ -299,7 +299,7 @@ type
        @param(DirectAccess
               Whether the file is on a directly accessible file source.)
     }
-    function DrawBitmapOverlay(AFile: TDisplayFile; DirectAccess: Boolean; Canvas : TCanvas; X, Y: Integer) : Boolean;
+    function DrawBitmapOverlay(AFile: TDisplayFile; DirectAccess: Boolean; Canvas : TCanvas; X, Y: Integer; Size: Integer = 0) : Boolean;
     function CheckAddPixmap(AUniqueName: String; AIconSize: Integer; ADestroy: Boolean; TheIcon: PWfxIcon; out AIcon: TBitmap): PtrInt;
     function GetIconBySortingDirection(SortingDirection: TSortDirection): PtrInt;
     {en
@@ -1897,7 +1897,7 @@ begin
   Result := DrawBitmap(AFile, Canvas, X, Y, gIconsSize, gIconsSize); // No bitmap stretching.
 end;
 
-function TPixMapManager.DrawBitmapAlpha(AFile: TDisplayFile; Canvas: TCanvas; X, Y: Integer): Boolean;
+function TPixMapManager.DrawBitmapAlpha(AFile: TDisplayFile; Canvas: TCanvas; X, Y: Integer; Size: Integer): Boolean;
 var
   ARect: TRect;
   IconID: PtrInt;
@@ -1920,7 +1920,8 @@ begin
   if Result then
   begin
     BitmapAlpha(ABitmap, 0.5);
-    ARect := Classes.Bounds(X, Y, gIconsSize, gIconsSize);
+    if Size = 0 then Size := gIconsSize;
+    ARect := Classes.Bounds(X, Y, Size, Size);
     Canvas.StretchDraw(aRect, ABitmap);
     ABitmap.Free;
   end;
@@ -2033,13 +2034,14 @@ begin
   end;
 end;
 
-function TPixMapManager.DrawBitmapOverlay(AFile: TDisplayFile; DirectAccess: Boolean; Canvas: TCanvas; X, Y: Integer): Boolean;
+function TPixMapManager.DrawBitmapOverlay(AFile: TDisplayFile; DirectAccess: Boolean; Canvas: TCanvas; X, Y: Integer; Size: Integer): Boolean;
 var
   I: Integer;
 begin
+  if Size = 0 then Size := gIconsSize;
   if AFile.FSFile.IsLink then
     begin
-      I:= gIconsSize div 2;
+      I:= Size div 2;
       Result:= DrawBitmap(FiEmblemLinkID, Canvas, X, Y + I, I, I);
       if Assigned(AFile.FSFile.LinkProperty) then
       begin
@@ -2053,13 +2055,13 @@ begin
     begin
       {$IF DEFINED(MSWINDOWS)}
       if AFile.IconOverlayID >= SystemIconIndexStart then
-        Result:= DrawBitmap(AFile.IconOverlayID, Canvas, X, Y)
+        Result:= DrawBitmap(AFile.IconOverlayID, Canvas, X, Y, Size, Size)
       // Special case for OneDrive
       else
       {$ENDIF}
       if AFile.IconOverlayID > 0 then
       begin
-        I:= gIconsSize div 2;
+        I:= Size div 2;
         Result:= DrawBitmap(AFile.IconOverlayID, Canvas, X, Y + I, I, I);
       end;
     end;

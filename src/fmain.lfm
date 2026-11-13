@@ -1415,6 +1415,9 @@ object frmMain: TfrmMain
       object mnuThumbnailsView: TMenuItem
         Action = actThumbnailsView
       end
+      object mnuSmallDetailedView: TMenuItem
+        Action = actSmallDetailedView
+      end
       object miLine33: TMenuItem
         Caption = '-'
       end
@@ -2321,6 +2324,15 @@ object frmMain: TfrmMain
       Caption = 'Thumbnails'
       GroupIndex = 6
       Hint = 'Thumbnails View'
+      OnExecute = actExecute
+    end
+    object actSmallDetailedView: TAction
+      Tag = 1
+      Category = 'Active Panel'
+      AutoCheck = True
+      Caption = 'Small detailed view'
+      GroupIndex = 6
+      Hint = 'Small detailed view (Shift+wheel to resize)'
       OnExecute = actExecute
     end
     object actFlatView: TAction

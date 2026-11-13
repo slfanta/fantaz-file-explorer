@@ -155,6 +155,39 @@ Win+E shortcut, and persistence across sign-in have not been verified.
 
 ## Revision checkpoints
 
+### Compact details and Explorer-style selection
+
+`Show > Small detailed view` selects a compact, DPI-scaled directory layout:
+9-point regular Segoe UI on Windows, 16-pixel icons and approximately 20-pixel
+rows at 100% scaling. Its columns are Name (including extensions), Date modified,
+Type and Size. Column widths are independent: dragging the right divider keeps
+the column's left edge fixed. The name column does not stretch to compensate.
+
+Shift+wheel down reaches the compact 9-point size; Shift+wheel up enlarges the
+font, icons, rows and columns together. From Brief or Thumbnails, Shift+wheel
+enters the detailed layout. Ctrl+wheel also resizes an already compact view.
+The preset is the default for newly created panels; saved tabs retain their
+own view and compact font size. The installed settings were backed up under
+`.tools/installed-backups/` and existing tab paths/history were preserved while
+their views were switched to Small detailed.
+
+All file grids support box selection from blank space. A plain drag replaces
+selection, Shift adds, Ctrl toggles, Escape restores the starting selection,
+and dragging to an edge scrolls. Selected files use the same blue fill as a
+single selected file; the independent keyboard caret does not add another blue
+operation target. A plain click replaces the selected set, Ctrl-click toggles,
+and Shift-click selects the anchored range. Dragging a selected group preserves
+it for file operations; releasing a plain click on that group selects just the
+clicked item. Explicitly clearing selection leaves no implicit operation target.
+
+Validation: a Windows x64 release compile and portable ZIP integrity check
+passed. The compact layout was visually compared and its divider behavior was
+confirmed by the user. The shared box selector marked multiple items in the
+detailed fixture. Desktop automation was stopped by the user before final
+visual checks of the blue selection update and the Brief/Thumbnails variants;
+those changes share the compiled grid implementation. Upstream compiler warnings
+remain. No other project's files were changed for this revision.
+
 Follow `AGENTS.md`: each completed revision gets a new descriptive commit and a
 new increasing `checkpoint/NNNN-short-description` tag. To inspect checkpoints:
 
