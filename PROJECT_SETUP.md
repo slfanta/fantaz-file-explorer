@@ -105,6 +105,54 @@ The local toolchain was extracted with innoextract 1.9 from the official
 The build script generates the extracted compiler's missing `fpc.cfg` and a
 workspace-specific Lazarus configuration automatically.
 
+## Default folder opener on this computer
+
+The verified portable build has been deployed to the stable per-user location
+`%LOCALAPPDATA%\Programs\DoubleCommander`. A Start menu shortcut is also available.
+The application remains portable and stores settings in its own `settings` folder.
+
+`tools/set-default-file-manager.ps1` configures the current user's folder and
+drive associations and the Windows Win+E launch class. Both the default folder
+verb and explicit `open` requests point to Double Commander; requested folders
+open in new tabs. The integration adds an **Open in File Explorer** context-menu
+entry. Windows still provides the desktop, taskbar, virtual system folders, and
+applications' standard file open/save dialogs.
+
+```powershell
+# Inspect the integration.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\set-default-file-manager.ps1 -Action Status
+
+# Reapply it, using the already-deployed portable application.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\set-default-file-manager.ps1 -Action Enable
+
+# Restore the original per-user associations.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\set-default-file-manager.ps1 -Action Restore
+```
+
+For future portable updates, run `Enable` with `-PortableSource` pointing to the
+new package's `doublecmd` directory. Existing deployed settings and cache are
+preserved. No background hotkey program or logon script is required.
+
+Original registry values, their types, and originally absent keys are recorded
+once in `%LOCALAPPDATA%\DoubleCommanderIntegration\associations-before.json`.
+The Restore action restores those values and removes only empty registry keys
+created by this integration. It retains the application and backups, and removes
+the Start menu shortcut created by this script. A copy of the script is stored
+in that backup directory so rollback is available independently of the repository.
+
+Directory Opus previously owned the folder associations. Its original registry
+commands and a copy of its preferences were backed up before this change. If
+Directory Opus subsequently reclaims folders or Win+E, turn off its Explorer
+Replacement option and select **Open File Explorer as normal** on its Win+E
+preferences page, then reapply this integration. Association rollback restores
+the original registry commands; it does not change Directory Opus preferences.
+
+Validation: all 23 configured per-user registry values match the expected
+commands, the deployed EXE hash matches the verified portable build, the Start
+menu shortcut exists, and Windows' desktop shell remains `explorer.exe`.
+Desktop automation was stopped by the user, so folder double-clicks, the physical
+Win+E shortcut, and persistence across sign-in have not been verified.
+
 ## Revision checkpoints
 
 Follow `AGENTS.md`: each completed revision gets a new descriptive commit and a
