@@ -870,11 +870,28 @@ function DrawThemeTextDark(hTheme: HTHEME; hdc: HDC; iPartId, iStateId: Integer;
   dwTextFlags, dwTextFlags2: DWORD; const pRect: TRect): HRESULT; stdcall;
 var
   OldColor: COLORREF;
+  I, MenuDPI: Integer;
 begin
   if (hTheme = Win32Theme.Theme[teToolTip]) then
     OldColor:= SysColor[COLOR_INFOTEXT]
   else begin
     OldColor:= SysColor[COLOR_BTNTEXT];
+  end;
+  if ((iPartId = MENU_POPUPITEM) and (iStateId in [MPI_DISABLED, MPI_DISABLEDHOT])) or
+     ((iPartId = MENU_BARITEM) and (iStateId in [MBI_DISABLED, MBI_DISABLEDHOT, MBI_DISABLEDPUSHED])) then
+  begin
+    // Preserve native disabled menu states in the dark palette. Theme handles
+    // are cached per DPI, including popups opened on another monitor.
+    for I := -1 to Screen.MonitorCount - 1 do
+    begin
+      if I < 0 then MenuDPI := Screen.PixelsPerInch
+      else MenuDPI := Screen.Monitors[I].PixelsPerInch;
+      if hTheme = Win32Theme.ThemeForPPI[teMenu, MenuDPI] then
+      begin
+        OldColor := SysColor[COLOR_GRAYTEXT];
+        Break;
+      end;
+    end;
   end;
   OldColor:= SetTextColor(hdc, OldColor);
   SetBkMode(hdc, TRANSPARENT);

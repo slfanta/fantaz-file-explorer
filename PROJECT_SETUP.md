@@ -590,3 +590,18 @@ measurements for every caption. The longest row caption receives enough width fo
 text plus margins. This PC menu-target, duplicate, 80-tab navigation, splitter and
 tab-activation checks also pass. Desktop screenshot inspection remains unavailable
 because the computer-use helper cannot connect; no visual pass is claimed.
+
+### Grey disabled Save text in the dark menu theme
+
+Bookmark Save was already disabled when the working list matched the saved
+snapshot, but the dark theme's text callback painted disabled menu captions white.
+It now uses the existing COLOR_GRAYTEXT palette entry for native disabled popup
+and menu-bar states, matching cached theme handles at each monitor DPI. Pending
+changes still draw enabled text normally; saving returns Save to grey. The
+bookmark state/storage logic is unchanged.
+
+Validation: a regression renders the actual Win32/Lazarus menu item and checks its
+pixels for the unedited, pending and saved states in both bookmark context menus.
+It failed before the fix because disabled Save was white, and passes afterward.
+Rendered bitmap inspection confirms grey/white/grey. The complete-app Save,
+This PC menu, navigation, sidebar and 80-tab activation checks pass as well.

@@ -12,7 +12,7 @@ uses
   Classes, SysUtils, Forms, Controls, ExtCtrls, Types, fMain, uFileView,
   uFileSourceUtil, uThisPCPath, uBookmarksPane, uMediaPreviewPane,
   uFileViewNotebook, Menus, uFolderBookmarks, uGlobsPaths, uFile,
-  Graphics, Windows, Win32WSMenus;
+  Graphics, Windows, Win32WSMenus, IntfGraphics;
 
 type
   TViewAccess = class(TFileView);
@@ -171,6 +171,45 @@ begin
   finally Saved.Free; end;
 end;
 
+procedure CheckSaveMenuRendering(Item: TMenuItem; const State: String);
+var
+  Image: Graphics.TBitmap;
+  Pixels: TLazIntfImage;
+  Size: Types.TSize;
+  X, Y, WhitePixels, GrayPixels: Integer;
+  Flags: UINT;
+begin
+  Image := Graphics.TBitmap.Create;
+  try
+    Size := MenuItemSize(Item, Image.Canvas.Handle);
+    Image.SetSize(Size.cx, Size.cy);
+    Image.Canvas.Brush.Color := clBlack;
+    Image.Canvas.FillRect(Types.Rect(0, 0, Size.cx, Size.cy));
+    if Item.Enabled then Flags := 0 else Flags := ODS_DISABLED;
+    DrawMenuItem(Item, Image.Canvas.Handle, Types.Rect(0, 0, Size.cx, Size.cy), ODA_DRAWENTIRE, Flags);
+    GdiFlush;
+    Pixels := Image.CreateIntfImage;
+    try
+      WhitePixels := 0;
+      GrayPixels := 0;
+      for Y := 0 to Pixels.Height - 1 do
+        for X := 0 to Pixels.Width - 1 do
+          with Pixels.Colors[X, Y] do
+          begin
+            if (Red > $DDDD) and (Green > $DDDD) and (Blue > $DDDD) then Inc(WhitePixels);
+            if (Red >= $8080) and (Red <= $BBBB) and
+               (Abs(Integer(Red) - Green) < $0808) and
+               (Abs(Integer(Red) - Blue) < $0808) then Inc(GrayPixels);
+          end;
+      Image.SaveToFile(ExtractFilePath(ParamStr(0)) + 'save-' + State + '.bmp');
+      if Item.Enabled then
+        Check(WhitePixels > 0, 'Pending bookmark changes draw an enabled white Save caption')
+      else
+        Check((WhitePixels = 0) and (GrayPixels > 0), 'Unchanged/saved bookmarks draw a grey Save caption');
+    finally Pixels.Free; end;
+  finally Image.Free; end;
+end;
+
 procedure CheckBookmarkPaneSaveMenus(Bookmarks: TBookmarksPane);
 var
   Popup: TPopupMenu;
@@ -206,6 +245,8 @@ begin
           Popup := TPopupMenu(Bookmarks.Components[I]);
           Popup.PopupComponent := Bookmarks;
           Check(Popup.Items[0].Caption = 'Save', 'Save is first in each bookmark context menu');
+          Check(not Popup.Items[0].Enabled, 'Save starts disabled for an unedited list');
+          CheckSaveMenuRendering(Popup.Items[0], 'unedited');
           for J := 0 to Popup.Items.Count - 1 do
           begin
             SelectObject(Bitmap.Canvas.Handle, MenuFont);
@@ -226,6 +267,7 @@ begin
           Check(ForceDirectories(Folder), 'Create isolated context-save folder');
           Bookmarks.AddFolder(Folder);
           Check(Popup.Items[0].Enabled, 'Context Save enables for pending edits');
+          CheckSaveMenuRendering(Popup.Items[0], 'pending');
           Saved.Load;
           Check(Saved.Count = SavedCount, 'Pending edit remains unsaved before the context action');
           Popup.Items[0].Click;
@@ -233,6 +275,7 @@ begin
           Inc(SavedCount);
           Check((Saved.Count = SavedCount) and (Saved.IndexOfPath(Folder) >= 0), 'Context Save persists the current list');
           Check(not Popup.Items[0].Enabled, 'Context Save reflects the clean saved list');
+          CheckSaveMenuRendering(Popup.Items[0], 'saved');
           Inc(MenuCount);
         end;
       Check(MenuCount = 2, 'Both bookmark-row and empty-space menus were checked');
