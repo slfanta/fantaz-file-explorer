@@ -1,0 +1,162 @@
+inherited frmOptionsExplorerReplacement: TfrmOptionsExplorerReplacement
+  Width = 620
+  Height = 430
+  BorderSpacing.Around = 6
+  object lblStatus: TLabel
+    AnchorSideLeft.Control = Owner
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Anchors = [akLeft, akTop, akRight]
+    AnchorSideTop.Control = Owner
+    Left = 6
+    Top = 6
+    Width = 608
+    Height = 32
+    AutoSize = True
+    WordWrap = True
+    ShowHint = True
+    Caption = 'Current folder manager'
+  end
+  object gbFolderManager: TGroupBox
+    AnchorSideLeft.Control = Owner
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Anchors = [akLeft, akTop, akRight]
+    AnchorSideTop.Control = lblStatus
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 12
+    Left = 6
+    Top = 50
+    Width = 608
+    Height = 88
+    AutoSize = True
+    Caption = 'Open folders and drives with'
+    ChildSizing.LeftRightSpacing = 10
+    ChildSizing.TopBottomSpacing = 8
+    ChildSizing.VerticalSpacing = 8
+    ChildSizing.Layout = cclTopToBottomThenLeftToRight
+    ChildSizing.ControlsPerLine = 2
+    TabOrder = 0
+    object rbWindows: TRadioButton
+      Left = 10
+      Top = 8
+      Width = 210
+      Height = 20
+      Caption = '&Windows File Explorer'
+      OnChange = ChoiceChanged
+      TabOrder = 0
+    end
+    object rbFantaz: TRadioButton
+      Left = 10
+      Top = 36
+      Width = 210
+      Height = 20
+      Caption = '&Fantaz File Explorer'
+      OnChange = ChoiceChanged
+      TabOrder = 1
+    end
+  end
+  object lblScope: TLabel
+    AnchorSideLeft.Control = Owner
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Anchors = [akLeft, akTop, akRight]
+    AnchorSideTop.Control = gbFolderManager
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 12
+    Left = 6
+    Top = 150
+    Width = 608
+    Height = 40
+    AutoSize = True
+    WordWrap = True
+    Caption = 'Applies to your Windows account, including folder links from other apps and Win+E. Administrator permission is not required.'
+  end
+  object lblApplication: TLabel
+    AnchorSideLeft.Control = Owner
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Anchors = [akLeft, akTop, akRight]
+    AnchorSideTop.Control = lblScope
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 12
+    Left = 6
+    Top = 202
+    Width = 608
+    Height = 40
+    AutoSize = True
+    WordWrap = True
+    Caption = 'Fantaz application:'
+  end
+  object edtApplication: TEdit
+    AnchorSideLeft.Control = Owner
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    AnchorSideTop.Control = lblApplication
+    AnchorSideTop.Side = asrBottom
+    Anchors = [akLeft, akTop, akRight]
+    BorderSpacing.Top = 4
+    Left = 6
+    Top = 230
+    Width = 608
+    Height = 24
+    ReadOnly = True
+    TabOrder = 1
+  end
+  object lblInstructions: TLabel
+    AnchorSideLeft.Control = Owner
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Anchors = [akLeft, akTop, akRight]
+    AnchorSideTop.Control = edtApplication
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 12
+    Left = 6
+    Top = 254
+    Width = 608
+    Height = 48
+    AutoSize = True
+    WordWrap = True
+    Caption = 'Choose a folder manager, then click Apply change (or Apply / OK below). Keep this copy of Fantaz at the location above while replacement is enabled. Refresh reloads the current Windows setting.'
+  end
+  object pnlActions: TPanel
+    AnchorSideLeft.Control = Owner
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Anchors = [akLeft, akTop, akRight]
+    AnchorSideTop.Control = lblInstructions
+    AnchorSideTop.Side = asrBottom
+    BorderSpacing.Top = 12
+    Left = 6
+    Top = 334
+    Width = 608
+    Height = 32
+    AutoSize = True
+    BevelOuter = bvNone
+    ChildSizing.HorizontalSpacing = 8
+    ChildSizing.Layout = cclLeftToRightThenTopToBottom
+    ChildSizing.ControlsPerLine = 2
+    TabOrder = 2
+    object btnApplyReplacement: TButton
+      Left = 0
+      Top = 0
+      Width = 140
+      Height = 28
+      AutoSize = True
+      Caption = '&Apply change'
+      Enabled = False
+      OnClick = ApplyClick
+      TabOrder = 0
+    end
+    object btnRefresh: TButton
+      Left = 148
+      Top = 0
+      Width = 100
+      Height = 28
+      AutoSize = True
+      Caption = '&Refresh'
+      OnClick = RefreshClick
+      TabOrder = 1
+    end
+  end
+end

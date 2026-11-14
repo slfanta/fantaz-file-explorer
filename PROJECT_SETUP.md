@@ -605,3 +605,41 @@ pixels for the unedited, pending and saved states in both bookmark context menus
 It failed before the fix because disabled Save was white, and passes afterward.
 Rendered bitmap inspection confirms grey/white/grey. The complete-app Save,
 This PC menu, navigation, sidebar and 80-tab activation checks pass as well.
+
+### Windows File Explorer replacement in Options
+
+**Configuration -> Options -> Windows File Explorer replacement** shows the
+current folder manager and lets the user select Windows File Explorer or Fantaz
+File Explorer. Changes require **Apply change**, or the Options dialog's
+**Apply / OK**. Refresh reads the current Windows setting; leaving an unsaved
+choice does not apply it. Failures keep Options open and retain the pending
+choice for retry. The application path is copyable and the page wraps at narrow
+widths using standard native Options controls.
+
+The Windows-only backend uses the existing integration script's per-user
+Directory/Drive verbs, explicit `open` commands, Win+E CLSID and `--client`
+arguments. All writes are under HKCU\Software\Classes, so neither UAC nor an
+administrator operation is necessary. There is no helper process, shell extension
+load, polling service or startup registration. Windows receives an asynchronous
+association-change notification after apply. Apps that explicitly launch
+`explorer.exe` can still use Windows Explorer; the replacement covers registered
+folder/drive opening and Win+E.
+
+Selecting Windows removes these per-user overrides and empty integration keys,
+allowing the native machine-wide Windows handlers to take over. It deliberately
+does not replay the old PowerShell backup, which on this system still references
+uninstalled Directory Opus. Other registry values are retained. Before applying,
+the backend snapshots all affected values, including their types and raw data;
+a failed write rolls back values already changed and reports any rollback error.
+
+Validation: `tools/test-explorer-replacement.ps1` builds the actual application
+with an isolated test runner. It writes only a dedicated test registry root and
+separate test settings, and suppresses shell notifications. Checks cover quoted
+folder and Win+E commands, persistent status, Windows restore, obsolete Opus
+commands, unrelated-value preservation, a simulated permission failure with typed
+rollback, Options registration, unchanged/cancelled choices, both Apply error
+paths, keeping Options open on failure, retry, saved signatures, Refresh and
+native control sizing/wrapping at two widths. Native apply reported 0 ms at the timer's resolution in the
+local fixture. Rendered normal/narrow page bitmaps were inspected; direct desktop
+interaction was unavailable. The user's live default associations were not
+toggled for testing. The shipping portable also runs the existing app-icon test.

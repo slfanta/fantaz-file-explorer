@@ -187,6 +187,9 @@ uses
   fOptionsToolTips,
   fOptionsFileAssoc,
   fOptionsFileAssocExtra,
+  {$IFDEF MSWINDOWS}
+  fOptionsExplorerReplacement,
+  {$ENDIF}
   fOptionsDirectoryHotlist,
   fOptionsDirectoryHotlistExtra,
   fOptionsColors
@@ -419,6 +422,9 @@ begin
   Main.Add(TfrmOptionsToolTips);
   FileAssoc := Main.Add(TfrmOptionsFileAssoc);
   FileAssoc.Add(TfrmOptionsFileAssocExtra);
+  {$IFDEF MSWINDOWS}
+  Main.Add(TfrmOptionsExplorerReplacement);
+  {$ENDIF}
   DirectoryHotlistConfig := Main.Add(TfrmOptionsDirectoryHotlist);
   DirectoryHotlistConfig.Add(TfrmOptionsDirectoryHotlistExtra);
 end;
