@@ -41,7 +41,7 @@ type
 implementation
 
 uses
-  Windows, Graphics, Types, Variants, uThisPCPath, uDriveSpace,
+  Windows, Graphics, Types, Variants, Forms, Math, LCLIntf, LCLType, uPixmapManager, uThisPCPath, uDriveSpace,
   uFileSourceListOperation;
 
 const
@@ -61,6 +61,12 @@ type
   end;
 
   TThisPCUIHandler = class(TFileSourceUIHandler)
+  private
+    FDriveIcon: Graphics.TBitmap;
+  public
+    destructor Destroy; override;
+    function GetPreferredRowHeight(PixelsPerInch: Integer): Integer; override;
+    function GetDefaultSortFunction: String; override;
     procedure draw(var Params: TFileSourceUIParams); override;
     function click(var Params: TFileSourceUIParams): Boolean; override;
   end;
@@ -82,7 +88,7 @@ var
   Mask: DWORD;
   Letter: Char;
   Root: UnicodeString;
-  VolumeName: array[0..MAX_PATH] of WideChar;
+  VolumeName, FileSystemName: array[0..MAX_PATH] of WideChar;
   DriveType, I: Integer;
   Info: TDriveSpaceInfo;
   AFile: TFile;
@@ -105,8 +111,9 @@ begin
       ((DriveType = DRIVE_REMOVABLE) and not (Letter in ['A', 'B']));
     QueryDriveSpace(Info);
     LabelText := '';
+    FileSystemName[0] := #0;
     if Info.Available and GetVolumeInformationW(PWideChar(Root), VolumeName,
-      Length(VolumeName), nil, nil, nil, nil, 0) then
+      Length(VolumeName), nil, nil, nil, FileSystemName, Length(FileSystemName)) then
       LabelText := UTF8Encode(UnicodeString(VolumeName));
     if LabelText = '' then
       case DriveType of
@@ -118,6 +125,7 @@ begin
     AFile := TThisPCFileSource.CreateFile(ThisPCPath);
     AFile.Name := Letter + ':';
     AFile.CommentProperty.Value := LabelText + ' (' + AFile.Name + ')';
+    AFile.TypeProperty.Value := UTF8Encode(UnicodeString(FileSystemName));
     AFile.Attributes := FILE_ATTRIBUTE_DIRECTORY;
     AFile.LinkProperty.LinkTo := Info.Path;
     AFile.IsLinkToDirectory := True;
@@ -158,6 +166,7 @@ begin
   Result.SizeProperty := TFileSizeProperty.Create;
   Result.LinkProperty := TFileLinkProperty.Create;
   Result.CommentProperty := TFileCommentProperty.Create;
+  Result.TypeProperty := TFileTypeProperty.Create;
 end;
 
 class function TThisPCFileSource.GetMainIcon(out Path: String): Boolean;
@@ -188,7 +197,7 @@ end;
 
 function TThisPCFileSource.GetFileSystem: String;
 begin
-  Result := 'This PC';
+  Result := ThisPCViewFileSystem;
 end;
 
 function TThisPCFileSource.GetDisplayFileName(AFile: TFile): String;
@@ -212,7 +221,7 @@ end;
 
 function TThisPCFileSource.GetProperties: TFileSourceProperties;
 begin
-  Result := [fspVirtual, fspNoneParent, fspDefaultView, fspDontChangePath, fspLinksToLocalFiles];
+  Result := [fspVirtual, fspNoneParent, fspDefaultView, fspDontChangePath, fspLinksToLocalFiles, fspSaveableLoadable];
 end;
 
 function TThisPCFileSource.GetOperationsTypes: TFileSourceOperationTypes;
@@ -223,7 +232,7 @@ end;
 function TThisPCFileSource.GetSupportedFileProperties: TFilePropertiesTypes;
 begin
   Result := inherited GetSupportedFileProperties + [fpAttributes, fpSize, fpLink,
-    fpComment, fpVariant, TFilePropertyType(Ord(fpVariant) + 1), TFilePropertyType(Ord(fpVariant) + 2)];
+    fpComment, fpType, fpVariant, TFilePropertyType(Ord(fpVariant) + 1), TFilePropertyType(Ord(fpVariant) + 2)];
 end;
 
 function TThisPCFileSource.FileSystemEntryExists(const Path: String;
@@ -235,21 +244,13 @@ begin
 end;
 
 function TThisPCFileSource.GetDefaultView(out DefaultView: TFileSourceFields): Boolean;
-const
-  Headers: array[0..3] of String = ('Drive', 'Capacity', 'Free space', 'Used space');
-  Widths: array[0..3] of Integer = (46, 18, 18, 18);
-var
-  I: Integer;
 begin
-  SetLength(DefaultView, 4);
-  for I := 0 to High(DefaultView) do
-  begin
-    DefaultView[I].Header := Headers[I];
-    DefaultView[I].Width := Widths[I];
-    if I = 0 then DefaultView[I].Content := '[DC().GETFILENAME{}]'
-    else DefaultView[I].Content := '[' + SpaceFields[I - 1] + ']';
-    DefaultView[I].Align := taLeftJustify;
-  end;
+  // One flexible grid column: the source's row renderer owns its layout.
+  SetLength(DefaultView, 1);
+  DefaultView[0].Header := 'Drives';
+  DefaultView[0].Width := 100;
+  DefaultView[0].Content := '[DC().GETFILENAME{}]';
+  DefaultView[0].Align := taLeftJustify;
   Result := True;
 end;
 
@@ -264,38 +265,105 @@ begin
   Result := TThisPCListOperation.Create(Self, TargetPath);
 end;
 
+destructor TThisPCUIHandler.Destroy;
+begin
+  FDriveIcon.Free;
+  inherited Destroy;
+end;
+
+function TThisPCUIHandler.GetPreferredRowHeight(PixelsPerInch: Integer): Integer;
+begin
+  Result := MulDiv(42, PixelsPerInch, 96);
+end;
+
+function TThisPCUIHandler.GetDefaultSortFunction: String;
+begin
+  Result := 'DC().GETFILELINKTO{}'; // C:\, D:\ ... regardless of volume labels.
+end;
+
 procedure TThisPCUIHandler.draw(var Params: TFileSourceUIParams);
 var
   Canvas: TCanvas;
-  Bar: TRect;
-  Used: Int64;
-  Prop: TFileVariantProperty;
-  OldColor: TColor;
-  OldStyle: TBrushStyle;
+  Bar, TextRect, IconRect: TRect;
+  AFile: TFile;
+  FreeProperty: TFileVariantProperty;
+  OldFontName: String;
+  OldFontSize: Integer;
+  OldFontStyle: TFontStyles;
+  OldBrushColor: TColor;
+  OldBrushStyle: TBrushStyle;
+  Padding, IconSize, NameLeft, DetailLeft, Gap, PPI, TextHeight: Integer;
+  Detail: String;
+  UsedFraction: Double;
+
+  procedure Text(const Value: String; const R: TRect);
+  var
+    Bounds: TRect;
+  begin
+    Bounds := R;
+    Canvas.Brush.Style := bsClear;
+    DrawText(Canvas.Handle, PChar(Value), -1, Bounds,
+      DT_SINGLELINE or DT_END_ELLIPSIS or DT_NOPREFIX or DT_VCENTER);
+    Canvas.Brush.Style := bsSolid;
+  end;
+
 begin
-  if not Params.multiColumns or not Assigned(Params.canvas) then Exit;
-  if not SameText(Params.columnFunction,
-    '[' + SpaceFields[2] + ']') then Exit;
-  if not Params.displayFile.FSFile.SizeProperty.IsValid then Exit;
-  Prop := TFileVariantProperty(Params.displayFile.FSFile.Properties[TFilePropertyType(Ord(fpVariant) + 2)]);
-  if not Assigned(Prop) or VarIsEmpty(Prop.Value) then Exit;
-  Used := Prop.Value;
+  if not Params.multiColumns or not Assigned(Params.canvas) or (Params.col <> 0) then Exit;
+  AFile := Params.displayFile.FSFile;
   Canvas := Params.canvas;
-  Bar := Params.drawingRect;
-  Inc(Bar.Left, 4); Dec(Bar.Right, 4); Dec(Bar.Bottom, 1);
-  Bar.Top := Bar.Bottom - 3;
-  if (Bar.Width <= 0) or (Params.displayFile.FSFile.Size <= 0) then Exit;
-  OldColor := Canvas.Brush.Color;
-  OldStyle := Canvas.Brush.Style;
-  Canvas.Brush.Style := bsSolid;
-  Canvas.Brush.Color := clGray;
-  Canvas.FillRect(Bar);
-  Bar.Right := Bar.Left + Round(Bar.Width * (Used / Params.displayFile.FSFile.Size));
-  if Used / Params.displayFile.FSFile.Size >= 0.9 then Canvas.Brush.Color := clRed
-  else Canvas.Brush.Color := RGBToColor(0, 120, 215);
-  Canvas.FillRect(Bar);
-  Canvas.Brush.Color := OldColor;
-  Canvas.Brush.Style := OldStyle;
+  PPI := Screen.PixelsPerInch;
+  Padding := MulDiv(6, PPI, 96); Gap := MulDiv(10, PPI, 96);
+  IconSize := MulDiv(24, PPI, 96);
+  OldFontName := Canvas.Font.Name; OldFontSize := Canvas.Font.Size;
+  OldFontStyle := Canvas.Font.Style;
+  OldBrushColor := Canvas.Brush.Color; OldBrushStyle := Canvas.Brush.Style;
+  try
+    Canvas.Brush.Style := bsSolid;
+    Canvas.FillRect(Params.drawingRect); // Reuse the grid's current blue selection.
+    Canvas.Font.Name := 'Segoe UI'; Canvas.Font.Size := 9; Canvas.Font.Style := [];
+    TextHeight := Canvas.TextHeight('Wg');
+    if Assigned(PixMapManager) and (not Assigned(FDriveIcon) or (FDriveIcon.Width <> IconSize)) then
+    begin
+      FreeAndNil(FDriveIcon);
+      FDriveIcon := PixMapManager.GetDefaultDriveIcon(IconSize, Canvas.Brush.Color);
+    end;
+    IconRect := Rect(Params.drawingRect.Left + Padding,
+      Params.drawingRect.Top + (Params.drawingRect.Height - IconSize) div 2, 0, 0);
+    IconRect.Right := IconRect.Left + IconSize; IconRect.Bottom := IconRect.Top + IconSize;
+    if Assigned(FDriveIcon) then Canvas.Draw(IconRect.Left, IconRect.Top, FDriveIcon);
+    NameLeft := IconRect.Right + Padding;
+    // Capacity text stays beside the bar, including on a narrow file pane.
+    DetailLeft := Max(NameLeft + MulDiv(60, PPI, 96),
+      Params.drawingRect.Right - Padding - MulDiv(158, PPI, 96));
+    TextRect := Rect(NameLeft, Params.drawingRect.Top + Padding div 2,
+      DetailLeft - Gap, Params.drawingRect.Top + Padding div 2 + TextHeight);
+    Text(AFile.CommentProperty.Value, TextRect);
+    TextRect.Left := DetailLeft; TextRect.Right := Params.drawingRect.Right - Padding;
+    Text(AFile.TypeProperty.Value, TextRect);
+    Bar := Rect(NameLeft, Params.drawingRect.Top + TextHeight + Padding,
+      DetailLeft - Gap, Params.drawingRect.Top + TextHeight + Padding + MulDiv(9, PPI, 96));
+    Detail := 'Space unavailable';
+    if AFile.SizeProperty.IsValid and (AFile.Size > 0) then
+    begin
+      FreeProperty := TFileVariantProperty(AFile.Properties[TFilePropertyType(Ord(fpVariant) + 1)]);
+      UsedFraction := EnsureRange(1 - Int64(FreeProperty.Value) / AFile.Size, 0.0, 1.0);
+      Canvas.Brush.Color := RGBToColor(225, 225, 225); Canvas.FillRect(Bar);
+      Bar.Right := Bar.Left + Round(Bar.Width * UsedFraction);
+      if UsedFraction >= 0.9 then Canvas.Brush.Color := RGBToColor(200, 35, 25)
+      else Canvas.Brush.Color := RGBToColor(0, 120, 200);
+      Canvas.FillRect(Bar);
+      Detail := FreeProperty.Format(nil) + ' free of ' + SpaceText(AFile.Size);
+    end;
+    Canvas.Brush.Color := OldBrushColor;
+    TextRect := Rect(DetailLeft, Bar.Top - MulDiv(3, PPI, 96),
+      Params.drawingRect.Right - Padding, Params.drawingRect.Bottom - 1);
+    Canvas.Font.Size := 8;
+    Text(Detail, TextRect);
+  finally
+    Canvas.Font.Name := OldFontName; Canvas.Font.Size := OldFontSize;
+    Canvas.Font.Style := OldFontStyle;
+    Canvas.Brush.Color := OldBrushColor; Canvas.Brush.Style := OldBrushStyle;
+  end;
 end;
 
 function TThisPCUIHandler.click(var Params: TFileSourceUIParams): Boolean;

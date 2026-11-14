@@ -3070,8 +3070,6 @@ var
   PreviousSubDirectory,
   sUpLevel: String;
 begin
-  AllowChangingFileSource:= AllowChangingFileSource and
-                            not (fspNoneParent in FileSource.Properties);
   // Check if this is root level of the current file source.
   if FileSource.IsPathAtRoot(CurrentPath) then
   begin
@@ -3084,7 +3082,8 @@ begin
       Exit;
     end;
     // If there is a higher level file source then change to it.
-    if (FileSourcesCount > 1) and AllowChangingFileSource then
+    if (FileSourcesCount > 1) and AllowChangingFileSource and
+       not (fspNoneParent in FileSource.Properties) then
     begin
       // use GoToPrevFileSourceHistory instead of RemoveCurrentFileSource to navigate
       // to the parent when the current FileSource is at the Root.
@@ -3317,7 +3316,24 @@ begin
 end;
 
 function TFileView.GetSortingForSorter: TFileSortings;
+var
+  Handler: TFileSourceUIHandler;
+  SortFunction: TFileFunction;
 begin
+  if Assigned(FileSource) then
+  begin
+    Handler := FileSource.GetUIHandler;
+    if Assigned(Handler) and (Handler.GetDefaultSortFunction <> '') then
+    begin
+      SortFunction := GetFileFunctionByName(Handler.GetDefaultSortFunction);
+      if SortFunction <> fsfInvalid then
+      begin
+        Result := nil;
+        AddSorting(Result, [SortFunction], sdAscending);
+        Exit;
+      end;
+    end;
+  end;
   Result := CloneAndAddSortByNameIfNeeded(Sorting);
 end;
 

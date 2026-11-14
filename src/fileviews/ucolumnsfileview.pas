@@ -1521,21 +1521,26 @@ procedure TDrawGridEx.UpdateView;
 var
   TabHeaderHeight: Integer;
   TempRowHeight: Integer;
+  SourceRowHeight: Integer;
 begin
+  SourceRowHeight := 0;
+  if Assigned(ColumnsView.FileSource) and Assigned(ColumnsView.FileSource.GetUIHandler) then
+    SourceRowHeight := ColumnsView.FileSource.GetUIHandler.GetPreferredRowHeight(Screen.PixelsPerInch);
   Flat := gInterfaceFlat;
   // Explorer-style dividers keep their left edge fixed during resizing.
   // AutoFill would compensate a dragged right edge by resizing another column.
-  AutoFillColumns:= gAutoFillColumns and not ColumnsView.IsSmallDetailed;
+  AutoFillColumns:= (gAutoFillColumns and not ColumnsView.IsSmallDetailed) or (SourceRowHeight > 0);
   GridVertLine:= gGridVertLine;
   GridHorzLine:= gGridHorzLine;
 
   // Calculate row height.
   TempRowHeight := CalculateDefaultRowHeight;
+  if SourceRowHeight > 0 then TempRowHeight := SourceRowHeight;
   if TempRowHeight > 0 then
     DefaultRowHeight := TempRowHeight;
 
   // Set rows of header.
-  if gTabHeader then
+  if gTabHeader and (SourceRowHeight = 0) then
   begin
     if RowCount < 1 then
       RowCount := 1;

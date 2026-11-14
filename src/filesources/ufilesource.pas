@@ -82,6 +82,11 @@ type
   end;
 
   TFileSourceUIHandler = class
+    // Zero keeps the normal file-view row layout; a positive value requests
+    // a source-specific row size in the standard grid.
+    function GetPreferredRowHeight(PixelsPerInch: Integer): Integer; virtual;
+    // Optional fixed ascending order, expressed using DC's column functions.
+    function GetDefaultSortFunction: String; virtual;
     procedure draw( var params: TFileSourceUIParams ); virtual; abstract;
     function click( var params: TFileSourceUIParams ): Boolean; virtual; abstract;
   end;
@@ -614,6 +619,16 @@ end;
 function TFileSource.GetUIHandler: TFileSourceUIHandler;
 begin
   Result:= nil;
+end;
+
+function TFileSourceUIHandler.GetPreferredRowHeight(PixelsPerInch: Integer): Integer;
+begin
+  Result := 0;
+end;
+
+function TFileSourceUIHandler.GetDefaultSortFunction: String;
+begin
+  Result := '';
 end;
 
 function TFileSource.Equals(aFileSource: IFileSource): Boolean;

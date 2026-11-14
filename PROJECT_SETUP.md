@@ -430,3 +430,32 @@ snapshot preserved. The Windows x64 DarkWin build passes.
 Checkpoint note: `checkpoint/0013-preview-native-thispc` was accidentally created
 before its commit and points to the preceding revision; it is preserved. Use
 `checkpoint/0014-preview-native-thispc` for that implementation.
+
+### This PC drive layout and parent navigation
+
+This PC now requests one flexible grid column and a compact 42-pixel drive row
+scaled to DPI. The source UI handler paints the drive icon, label, horizontal
+usage bar, filesystem type and free/total text; low-space bars turn red. A single
+cached drive glyph is reused. No drive I/O or polling occurs during painting.
+The grid supplies its actual canvas to the source renderer; normal folder rows
+are replaced in this source view. **Show > This PC view** opens/reapplies it.
+
+The source requests fixed ascending order using DC's existing link-target column
+function, giving C:, D:, E:, G:, H: independently of volume names or ordinary
+folder sorting. Normal file-pane sorting is retained outside This PC. The virtual
+source is saveable/loadable, and the previous ordinary view is stored with the tab
+so leaving a restored This PC tab also restores the ordinary view.
+
+Drive-root parent navigation now checks the explicit root-parent path before the
+filesystem's legacy `fspNoneParent` flag. The real listing worker inserts the green
+`..` item at C:\ and other drive roots; the topmost This PC directory has none.
+The default shortcut schema is 73 and adds **Alt+Up** to the standard parent command.
+`This PC` and `This PC\` are accepted, including as command-line destinations.
+
+Validation: the integration test runs the actual listing worker at C:\ and This PC
+to verify parent-row presence/absence, checks ascending drive-letter sorting with
+reverse input, filesystem metadata, saved-source support and DPI row sizing, and
+renders the actual source rows to `.tools/preview-tests/thispc-layout.bmp` for visual
+inspection. The layout matches the requested bar/text structure. Native frame
+cursor and full 64-bit drive checks pass. Desktop testing was stopped with Escape;
+no further UI automation was used after that interruption.

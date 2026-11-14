@@ -6,6 +6,7 @@ interface
 
 const
   ThisPCPath = 'This PC\';
+  ThisPCViewFileSystem = 'This PC view';
 
 function IsThisPCPath(const Path: String): Boolean;
 function IsDriveRootPath(const Path: String): Boolean;

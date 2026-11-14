@@ -25,7 +25,7 @@ try {
     $project.Save($testProject)
     $env:PATH = "$lazarus;$lazarus\fpc\3.2.2\bin\x86_64-win64;$previousPath"
     & "$lazarus\lazbuild.exe" '--pcp=.tools\lazarus-config' "--lazarusdir=$lazarus" `
-        '--cpu=x86_64' '--os=win64' '--ws=win32' '--bm=DarkWin' $testProject `
+        '--cpu=x86_64' '--os=win64' '--ws=win32' '--build-all' '--bm=DarkWin' $testProject `
         > (Join-Path $testOutput 'thispc-build.log') 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Test compilation failed: $testOutput\thispc-build.log" }
     & (Join-Path $testOutput 'thispc_test.exe')

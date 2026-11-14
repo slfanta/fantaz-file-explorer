@@ -420,7 +420,7 @@ uses fOptionsPluginsBase, fOptionsPluginsDSX, fOptionsPluginsWCX,
      uHotDir, DCXmlConfig, dmCommonData, fOptionsFrame, foptionsDirectoryHotlist,
      fMainCommandsDlg, uConnectionManager, fOptionsFavoriteTabs, fTreeViewMenu,
      uArchiveFileSource, fOptionsHotKeys, fBenchmark, uAdministrator, uWcxArchiveFileSource,
-     uColumnsFileView, uTypes,
+     uColumnsFileView, uTypes, uThisPCPath,
      uStashFileSource, uStashFilesBackend,
      LCLVersion
      {$IFDEF DARWIN}
@@ -2383,7 +2383,7 @@ var
   I: Integer;
 begin
   if not (fspDirectAccess in frmMain.ActiveFrame.FileSource.Properties) and
-     (frmMain.ActiveFrame.FileSource.FileSystem <> 'This PC') then Exit;
+     (frmMain.ActiveFrame.FileSource.FileSystem <> ThisPCViewFileSystem) then Exit;
   Files := frmMain.ActiveFrame.CloneSelectedOrActiveFiles;
   try
     if Files.Count = 0 then

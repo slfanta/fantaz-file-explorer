@@ -702,7 +702,7 @@ type
     procedure CloseActiveTab;
 
     procedure FileViewFreeAsync(Data: PtrInt);
-    function FileViewAutoSwitch(FileSource: IFileSource; var FileView: TFileView; Reason: TChangePathReason; const NewPath: String): Boolean;
+    function FileViewAutoSwitch(FileSource: IFileSource; var FileView: TFileView; Reason: TChangePathReason; const NewPath: String; ForceDefaultView: Boolean = False): Boolean;
     function FileViewBeforeChangePath(FileView: TFileView; NewFileSource: IFileSource; Reason: TChangePathReason; const NewPath : String): Boolean;
     procedure FileViewAfterChangePath(FileView: TFileView);
     procedure FileViewActivate(FileView: TFileView);
@@ -1013,7 +1013,7 @@ uses
   Laz2_XMLRead, DCOSUtils, DCStrUtils, fOptions, fOptionsFrame, fOptionsToolbar, uClassesEx,
   uHotDir, uFileSorting, DCBasicTypes, foptionsDirectoryHotlist, uConnectionManager,
   fOptionsToolbarBase, fOptionsToolbarMiddle, fEditor, uColumns, StrUtils, uSysFolders,
-  uColumnsFileView, dmHigh, uFileSourceOperationMisc, uPaneLayout, uFolderBookmarks
+  uColumnsFileView, dmHigh, uFileSourceOperationMisc, uPaneLayout, uFolderBookmarks, uThisPCPath
 {$IFDEF MSWINDOWS}
   , uShellFileSource, uNetworkThread, uMyWindows
 {$ENDIF}
@@ -1339,7 +1339,7 @@ begin
   FPreviewPaneMenu.OnClick := @ToggleMediaPreview;
   mnuShow.Insert(6, FPreviewPaneMenu);
   FThisPCMenu := TMenuItem.Create(mnuShow);
-  FThisPCMenu.Caption := 'This PC';
+  FThisPCMenu.Caption := 'This PC view';
   FThisPCMenu.OnClick := @ShowThisPC;
   mnuShow.Insert(5, FThisPCMenu);
   FThisPCBookmarkMenu := TMenuItem.Create(mnuBookmarks);
@@ -4766,7 +4766,7 @@ begin
 end;
 
 function TfrmMain.FileViewAutoSwitch(FileSource: IFileSource; var FileView: TFileView;
-  Reason: TChangePathReason; const NewPath: String): Boolean;
+  Reason: TChangePathReason; const NewPath: String; ForceDefaultView: Boolean): Boolean;
 var
   AName: String;
   Index: Integer;
@@ -4780,7 +4780,7 @@ var
 begin
   Result:= True;
 
-  if FileSource.Equals(FileView.FileSource) then
+  if FileSource.Equals(FileView.FileSource) and not ForceDefaultView then
     Exit;
 
   Page:= TFileViewPage(FileView.NotebookPage);
@@ -5104,6 +5104,7 @@ var
   AFileView: TFileView;
 begin
   AFileView:= ActiveFrame;
+  if Assigned(FThisPCMenu) then FThisPCMenu.Checked := AFileView.FileSource.FileSystem = ThisPCViewFileSystem;
   if AFileView is TColumnsFileView then
   begin
     if TColumnsFileView(AFileView).IsSmallDetailed then
@@ -5124,7 +5125,7 @@ begin
   if not Assigned(FBookmarksPane) then Exit;
   if Assigned(FrameLeft) and Assigned(FrameLeft.FileSource) and
      (FrameLeft.FileSource.IsClass(TFileSystemFileSource) or
-      (FrameLeft.FileSource.FileSystem = 'This PC')) then
+      (FrameLeft.FileSource.FileSystem = ThisPCViewFileSystem)) then
     FBookmarksPane.SetCurrentFolder(FrameLeft.CurrentPath)
   else
     FBookmarksPane.SetCurrentFolder('');
@@ -5293,9 +5294,16 @@ begin
 end;
 
 procedure TfrmMain.ShowThisPC(Sender: TObject);
+var
+  FileView: TFileView;
 begin
   QuickViewClose;
-  OpenBookmarkFolder(BookmarkThisPCPath);
+  FileView := ActiveFrame;
+  if FileView.FileSource.FileSystem = ThisPCViewFileSystem then
+    FileViewAutoSwitch(FileView.FileSource, FileView, cprAdd, ThisPCPath, True)
+  else
+    ChooseFileSource(FileView, ThisPCPath);
+  ActiveFrame.SetFocus;
 end;
 
 procedure TfrmMain.BookmarkThisPC(Sender: TObject);
@@ -5660,7 +5668,7 @@ end;
 procedure TfrmMain.LoadTabsXml(AConfig: TXmlConfig; ABranch:string; ANoteBook: TFileViewNotebook);
 // default was ABranch: 'Tabs/OpenedTabs/'
 var
-  sPath, sViewType: String;
+  sPath, sViewType, PreviousViewType, PreviousColumnSet: String;
   iActiveTab: Integer;
   Page: TFileViewPage;
   AFileView: TFileView;
@@ -5718,6 +5726,19 @@ begin
           begin
             if (Page.LockState in [tlsPathLocked, tlsPathResets, tlsDirsInNewTab]) and (Page.LockPath = '') then
               Page.LockPath := AFileView.CurrentPath;
+            // Restore source-owned layouts through the same default-view path
+            // used for live navigation. Retain the previous ordinary view.
+            if Assigned(AFileView.FileSource.GetUIHandler) and
+               (AFileView.FileSource.GetUIHandler.GetPreferredRowHeight(Screen.PixelsPerInch) > 0) then
+            begin
+              PreviousViewType := AConfig.GetValue(TabNode, 'SourceView/PreviousType', 'TColumnsFileView');
+              PreviousColumnSet := AConfig.GetValue(TabNode, 'SourceView/PreviousColumns', SMALL_DETAILED_COLUMNS);
+              FileViewAutoSwitch(AFileView.FileSource, AFileView, cprAdd, AFileView.CurrentPath, True);
+              Page.BackupColumnSet := PreviousColumnSet;
+              if PreviousViewType = TBriefFileView.ClassName then Page.BackupViewClass := TBriefFileView
+              else if PreviousViewType = TThumbFileView.ClassName then Page.BackupViewClass := TThumbFileView
+              else Page.BackupViewClass := TColumnsFileView;
+            end;
             // Assign events after loading file source.
             AssignEvents(AFileView);
           end;
@@ -5781,6 +5802,11 @@ begin
       Page := ANoteBook.Page[I];
       Page.SaveConfiguration(AConfig, TabNode);
       Page.FileView.SaveConfiguration(AConfig, ViewNode, ASaveHistory);
+      if (Page.BackupViewMode <> '') and Assigned(Page.BackupViewClass) then
+      begin
+        AConfig.SetValue(TabNode, 'SourceView/PreviousType', Page.BackupViewClass.ClassName);
+        AConfig.SetValue(TabNode, 'SourceView/PreviousColumns', Page.BackupColumnSet);
+      end;
     end;
 end;
 

@@ -326,6 +326,7 @@ begin
   params.fs:= fileView.FileSource;
   params.multiColumns:= self.isMultiColumns;
   params.decorationRect:= self.ConvertToDecorationRect( params.drawingRect );
+  params.canvas := Canvas;
   doFileSourceDrawCell( params );
   doOnDrawCell( params );
 end;
