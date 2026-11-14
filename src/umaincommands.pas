@@ -45,7 +45,10 @@ type
    FOriginalNumberOfTabs: integer;
    FTabsMenu: TPopupMenu;
    FFolderContextMenu: TPopupMenu;
+   FThisPCBackgroundMenu: TPopupMenu;
+   FVirtualBookmarkItem: TMenuItem;
    procedure ShowFolderContextMenu(Panel: TFileView; X, Y: Integer);
+   procedure AddContextBookmark(Sender: TObject);
 
    // Helper routines
    procedure TryGetParentDir(FileView: TFileView; var SelectedFiles: TFiles);
@@ -81,6 +84,7 @@ type
    procedure DoRenameTab(Page: TFileViewPage);
    procedure DoTabMenuClick(Sender: TObject);
    procedure DoContextMenu(Panel: TFileView; X, Y: Integer; Background: Boolean; UserWishForContextMenu:TUserWishForContextMenu = uwcmComplete);
+   function PrepareVirtualContextMenu(Panel: TFileView; Background: Boolean): TPopupMenu;
    procedure DoTransferPath(SourceFrame: TFileView; TargetNotebook: TFileViewNotebook); overload;
    procedure DoTransferPath(SourcePage: TFileViewPage; TargetPage: TFileViewPage; FromActivePanel: Boolean);
    procedure DoSortByFunctions(View: TFileView; FileFunctions: TFileFunctions);
@@ -814,6 +818,80 @@ begin
   FFolderContextMenu.PopUp(X, Y);
 end;
 
+procedure TMainCommands.AddContextBookmark(Sender: TObject);
+begin
+  // Capture the context target, independent of the selected row or active pane.
+  cm_AddToBookmarks(['path=' + TMenuItem(Sender).Hint]);
+end;
+
+function TMainCommands.PrepareVirtualContextMenu(Panel: TFileView; Background: Boolean): TPopupMenu;
+var
+  Item: TMenuItem;
+  AFile: TFile;
+  Files: TFiles;
+  VfsModule: TVfsModule;
+  BookmarkPath: String;
+  OperationsTypes: TFileSourceOperationTypes;
+begin
+  Result := nil;
+  if Assigned(FVirtualBookmarkItem) then FVirtualBookmarkItem.Visible := False;
+  if Background then
+  begin
+    if Panel.FileSource.FileSystem <> ThisPCViewFileSystem then Exit;
+    if not Assigned(FThisPCBackgroundMenu) then
+    begin
+      FThisPCBackgroundMenu := TPopupMenu.Create(Self);
+      Item := TMenuItem.Create(FThisPCBackgroundMenu);
+      Item.Caption := frmMain.actAddToBookmarks.Caption;
+      Item.Hint := ThisPCPath;
+      Item.OnClick := @AddContextBookmark;
+      FThisPCBackgroundMenu.Items.Add(Item);
+      Item := TMenuItem.Create(FThisPCBackgroundMenu);
+      Item.Action := frmMain.actRefresh;
+      FThisPCBackgroundMenu.Items.Add(Item);
+    end;
+    Exit(FThisPCBackgroundMenu);
+  end;
+
+  Result := frmMain.pmContextMenu;
+  if fspContextMenu in Panel.FileSource.Properties then
+  begin
+    Files := Panel.CloneSelectedOrActiveFiles;
+    try
+      Panel.FileSource.QueryContextMenu(Files, Result);
+    finally Files.Free; end;
+  end;
+  BookmarkPath := '';
+  if Panel.FileSource.IsClass(TVfsFileSource) then
+  begin
+    AFile := Panel.CloneActiveFile;
+    try
+      if Assigned(AFile) and AFile.IsNameValid then
+      begin
+        // Resolve the registered VFS entry, not its icon link or display label.
+        VfsModule := gVfsModuleList.VfsModule[AFile.Name];
+        if Assigned(VfsModule) and IsThisPCPath(VfsModule.Address) then
+          BookmarkPath := ThisPCPath;
+      end;
+    finally AFile.Free; end;
+  end;
+  if (BookmarkPath <> '') and (Result = frmMain.pmContextMenu) then
+  begin
+    if not Assigned(FVirtualBookmarkItem) then
+    begin
+      FVirtualBookmarkItem := TMenuItem.Create(Result);
+      FVirtualBookmarkItem.Caption := frmMain.actAddToBookmarks.Caption;
+      FVirtualBookmarkItem.OnClick := @AddContextBookmark;
+      Result.Items.Insert(2, FVirtualBookmarkItem);
+    end;
+    FVirtualBookmarkItem.Hint := BookmarkPath;
+    FVirtualBookmarkItem.Visible := True;
+  end;
+  OperationsTypes := Panel.FileSource.GetOperationsTypes;
+  frmMain.mnuContextDelete.Visible := fsoDelete in OperationsTypes;
+  frmMain.mnuContextRenameOnly.Visible := fsoSetFileProperty in OperationsTypes;
+end;
+
 procedure TMainCommands.DoContextMenu(Panel: TFileView; X, Y: Integer; Background: Boolean; UserWishForContextMenu:TUserWishForContextMenu);
 var
   Index: Integer;
@@ -821,27 +899,15 @@ var
   aFile: TFile = nil;
   aFiles: TFiles = nil;
   sPath, sName: String;
-  OperationsTypes: TFileSourceOperationTypes;
 begin
   with frmMain do
   begin
     if not (fspDirectAccess in Panel.FileSource.Properties) then
     begin
-      if not Background then
+      AMenu := PrepareVirtualContextMenu(Panel, Background);
+      if Assigned(AMenu) then
       begin
-        AMenu:= pmContextMenu;
-        if (fspContextMenu in Panel.FileSource.Properties) then
-        begin
-          aFiles:= Panel.CloneSelectedOrActiveFiles;
-          try
-            Panel.FileSource.QueryContextMenu(aFiles, AMenu);
-          finally
-            FreeAndNil(aFiles);
-          end;
-        end;
-        OperationsTypes:= Panel.FileSource.GetOperationsTypes;
-        mnuContextDelete.Visible:= fsoDelete in OperationsTypes;
-        mnuContextRenameOnly.Visible:= fsoSetFileProperty in OperationsTypes;
+        Panel.SetFocus;
         AMenu.PopUp(X, Y);
       end;
       Exit;
@@ -2381,7 +2447,13 @@ procedure TMainCommands.cm_AddToBookmarks(const Params: array of string);
 var
   Files: TFiles;
   I: Integer;
+  Path: String;
 begin
+  if GetParamValue(Params, 'path', Path) then
+  begin
+    frmMain.AddFolderBookmark(Path);
+    Exit;
+  end;
   if not (fspDirectAccess in frmMain.ActiveFrame.FileSource.Properties) and
      (frmMain.ActiveFrame.FileSource.FileSystem <> ThisPCViewFileSystem) then Exit;
   Files := frmMain.ActiveFrame.CloneSelectedOrActiveFiles;

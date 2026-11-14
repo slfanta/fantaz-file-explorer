@@ -11,7 +11,7 @@ implementation
 uses
   Classes, SysUtils, Forms, Controls, ExtCtrls, Types, fMain, uFileView,
   uFileSourceUtil, uThisPCPath, uBookmarksPane, uMediaPreviewPane,
-  uFileViewNotebook;
+  uFileViewNotebook, Menus, uFolderBookmarks, uGlobsPaths, uFile;
 
 type
   TViewAccess = class(TFileView);
@@ -96,6 +96,80 @@ begin
   Drain;
 end;
 
+procedure CheckThisPCBookmarkMenus(Bookmarks: TBookmarksPane);
+var
+  Menu, ReusedMenu: TPopupMenu;
+  Item, BackgroundItem, VfsItem: TMenuItem;
+  Saved: TFolderBookmarks;
+  AFile: TFile;
+  I, OriginalCount, ExpectedCount, OriginalDriveIndex: Integer;
+
+  function BookmarkItem(AMenu: TPopupMenu): TMenuItem;
+  var J: Integer;
+  begin
+    Result := nil;
+    if Assigned(AMenu) then
+      for J := 0 to AMenu.Items.Count - 1 do
+        if AMenu.Items[J].Visible and (AMenu.Items[J].Hint = ThisPCPath) then
+          Exit(AMenu.Items[J]);
+  end;
+
+begin
+  Check(Assigned(Bookmarks), 'Bookmark pane exists');
+  Saved := TFolderBookmarks.Create(gpCfgDir + 'bookmarks.json');
+  try
+    Saved.Load;
+    OriginalCount := Saved.Count;
+    ExpectedCount := OriginalCount;
+    if Saved.IndexOfPath(ThisPCPath) < 0 then Inc(ExpectedCount);
+    OriginalDriveIndex := Saved.IndexOfPath('C:\');
+    Check(ChooseFileSource(frmMain.FrameLeft, ThisPCPath), 'Open This PC for its background menu');
+    Drain;
+    frmMain.FrameLeft.SetActiveFile('C:');
+    Drain;
+    AFile := frmMain.FrameLeft.CloneActiveFile;
+    try Check(Assigned(AFile) and (AFile.Name = 'C:'), 'Keep a drive active during background bookmarking');
+    finally AFile.Free; end;
+    Menu := frmMain.Commands.PrepareVirtualContextMenu(frmMain.FrameLeft, True);
+    BackgroundItem := BookmarkItem(Menu);
+    Check(Assigned(BackgroundItem), 'This PC empty space offers Add to bookmarks');
+    Check(BackgroundItem.Caption = frmMain.actAddToBookmarks.Caption, 'Reuse the existing bookmark command label');
+    Check(Menu.Items[1].Action = frmMain.actRefresh, 'Reuse the existing Refresh action');
+    ReusedMenu := frmMain.Commands.PrepareVirtualContextMenu(frmMain.FrameLeft, True);
+    Check((Menu = ReusedMenu) and (Menu.Items.Count = 2), 'Repeated background clicks reuse one menu');
+    BackgroundItem.Click;
+    Saved.Load;
+    Check(Saved.Count = OriginalCount, 'Context addition remains unsaved until Save bookmarks');
+    Bookmarks.SaveBookmarks(nil);
+    Saved.Load;
+    Check((Saved.Count = ExpectedCount) and (Saved.IndexOfPath(ThisPCPath) >= 0), 'Background action bookmarks This PC');
+    Check(Saved.IndexOfPath('C:\') = OriginalDriveIndex, 'Background action does not bookmark the selected drive');
+
+    frmMain.Commands.DoOpenVirtualFileSystemList(frmMain.FrameLeft);
+    Drain;
+    frmMain.FrameLeft.SetActiveFile('This PC');
+    Drain;
+    Menu := frmMain.Commands.PrepareVirtualContextMenu(frmMain.FrameLeft, False);
+    VfsItem := BookmarkItem(Menu);
+    Check((Menu = frmMain.pmContextMenu) and Assigned(VfsItem), 'VFS This PC row extends the existing virtual menu');
+    I := Menu.Items.Count;
+    ReusedMenu := frmMain.Commands.PrepareVirtualContextMenu(frmMain.FrameLeft, False);
+    Check((ReusedMenu = Menu) and (Menu.Items.Count = I), 'VFS context items do not accumulate');
+    VfsItem.Click;
+    Bookmarks.SaveBookmarks(nil);
+    Saved.Load;
+    Check(Saved.Count = ExpectedCount, 'Both menus target the same bookmark without duplicates');
+    frmMain.FrameLeft.SetActiveFile('Windows devices');
+    Drain;
+    Menu := frmMain.Commands.PrepareVirtualContextMenu(frmMain.FrameLeft, False);
+    Item := BookmarkItem(Menu);
+    Check(not Assigned(Item) and not VfsItem.Visible, 'Other VFS rows do not retain a stale This PC action');
+    Check(not Assigned(frmMain.Commands.PrepareVirtualContextMenu(frmMain.FrameLeft, True)),
+      'VFS background does not offer a misleading This PC bookmark');
+    WriteLn('This PC VFS/background menus, command target, explicit Save and menu reuse checks passed.');
+  finally Saved.Free; end;
+end;
+
 procedure RunThisPCBenchmark;
 var
   I, J, CommandHeight: Integer;
@@ -117,6 +191,8 @@ begin
       if TSplitter(frmMain.Components[J]).Align = alRight then PreviewSplitter := TSplitter(frmMain.Components[J]);
     end;
   end;
+  CheckThisPCBookmarkMenus(Bookmarks);
+  Go(IncludeTrailingPathDelimiter(GetEnvironmentVariable('SystemDrive')));
   CommandHeight := frmMain.pnlCmdLine.Height;
   for I := 0 to 1 do
   begin

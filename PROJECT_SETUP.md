@@ -549,3 +549,23 @@ logs, missing completion markers, blocked navigation and divider releases. The
 application and original user settings are not modified by the test. The regular
 This PC integration test covers rendering with missing metadata as well as drive
 navigation contracts, ordering, 64-bit figures and native resize cursors.
+
+### Bookmark This PC from context menus
+
+Right-clicking the registered **This PC** entry in `vfs:\` adds the existing
+**Add to bookmarks** command to the standard virtual-file menu. Right-clicking
+empty space in This PC opens a compact menu with **Add to bookmarks** and the
+existing Refresh action. The background target is explicitly `This PC\`, even
+when a drive row is selected. Both use the existing bookmark storage/command,
+duplicate prevention and explicit Save workflow.
+
+Menu instances/items are created on demand and reused. VFS target resolution uses
+the existing registered module address; it does not enumerate drives, query disk
+space, load shell extensions or create a new file source. Other virtual entries
+retain their original context menus without a stale This PC bookmark action.
+
+Validation: the complete-app test checks both prepared menus and invokes their
+actual handlers, verifies This PC is added without the selected drive, saved data
+changes only after Save, both paths deduplicate, menu items do not accumulate and
+unrelated VFS rows/backgrounds do not expose the action. The 80-tab navigation,
+sidebar, activation and clone/remove regression also passes.
