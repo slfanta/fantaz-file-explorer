@@ -2382,7 +2382,8 @@ var
   Files: TFiles;
   I: Integer;
 begin
-  if not (fspDirectAccess in frmMain.ActiveFrame.FileSource.Properties) then Exit;
+  if not (fspDirectAccess in frmMain.ActiveFrame.FileSource.Properties) and
+     (frmMain.ActiveFrame.FileSource.FileSystem <> 'This PC') then Exit;
   Files := frmMain.ActiveFrame.CloneSelectedOrActiveFiles;
   try
     if Files.Count = 0 then
@@ -2390,7 +2391,8 @@ begin
     else
       for I := 0 to Files.Count - 1 do
         if Files[I].IsDirectory or Files[I].IsLinkToDirectory then
-          if Files[I].Name <> '..' then frmMain.AddFolderBookmark(Files[I].FullPath);
+          if Files[I].Name <> '..' then
+            frmMain.AddFolderBookmark(frmMain.ActiveFrame.FileSource.GetRealPath(Files[I].FullPath));
   finally
     Files.Free;
   end;

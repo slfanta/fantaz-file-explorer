@@ -82,6 +82,7 @@ type
     function GetProperties: TFileSourceProperties; override;
 
     function IsPathAtRoot(Path: String): Boolean; override;
+    function GetRootParentPath(const Path: String): String; override;
 
     function GetParentDir(sPath : String): String; override;
     function GetRootDir(sPath: String): String; override; overload;
@@ -142,7 +143,7 @@ implementation
 uses
   uOSUtils, DCOSUtils, DCDateTimeUtils, uGlobs, uGlobsPaths, uLog, uLng,
 {$IFDEF MSWINDOWS}
-  DCWindows, uMyWindows, Windows,
+  DCWindows, uMyWindows, Windows, uThisPCPath,
 {$ENDIF}
 {$IFDEF UNIX}
   BaseUnix, uUsersGroups, LazUTF8, DCUnix, uMyUnix,
@@ -865,6 +866,14 @@ begin
   Result:= inherited GetParentDir(sPath);
   Result:= GetDeepestExistingPath(Result);
   if Length(Result) = 0 then Result:= gpExePath;
+end;
+
+function TFileSystemFileSource.GetRootParentPath(const Path: String): String;
+begin
+  Result := '';
+  {$IFDEF MSWINDOWS}
+  if IsDriveRootPath(Path) then Result := ThisPCPath;
+  {$ENDIF}
 end;
 
 function TFileSystemFileSource.GetRootDir(sPath : String): String;

@@ -462,7 +462,7 @@ end;
 procedure TBookmarksPane.OpenFolder(Index: Integer);
 begin
   if (Index < 0) or (Index >= FStore.Count) then Exit;
-  if not DirectoryExistsUTF8(FStore[Index]) then
+  if (FStore[Index] <> BookmarkThisPCPath) and not DirectoryExistsUTF8(FStore[Index]) then
   begin
     MessageDlg('Folder unavailable', 'This bookmarked folder is currently unavailable:' + LineEnding + FStore[Index], mtInformation, [mbOK], 0);
     Exit;

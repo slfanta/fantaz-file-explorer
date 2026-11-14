@@ -358,3 +358,53 @@ git tag --list 'checkpoint/*' --sort=refname
 
 Checkpoint commits are local. The upstream source files were imported unchanged;
 the initial workspace revision adds only `AGENTS.md` and this setup note.
+
+### Independent preview, pane layout and This PC
+
+Show now contains **Right file pane**, **Preview pane**, and **This PC**.
+The right file pane and preview visibility persist independently. Hiding the right
+pane activates the left; explicitly targeted right-pane launches reveal it.
+Bookmarks always open in the fixed left pane.
+
+Preview is independent of the existing Quick View callback. It debounces selection
+by 180 ms, decodes bounded image/text data in workers, and releases playback when
+hidden or changing selection. Windows Media Player COM is created only on Play;
+compact theme toolbar buttons provide Play/Pause, with a seek bar and time label.
+Video stills use the Windows thumbnail service at 320 px without starting playback.
+A bounded six-thumbnail memory cache avoids repeated extraction. Image output is
+limited to 1600 px and text to the first 256 KB, read-only, with UTF-8/UTF-16 support.
+Media formats depend on installed Windows codecs; unsupported files show a message.
+
+Sidebar splitters draw a guide while dragging and apply width once on release.
+The layout reserves usable file-pane width, clamps divider movement and fits both
+sidebars on window resize; minimum window width prevents sidebars overlapping the
+file area. Windows dark forms delegate native sizing-frame cursor messages to
+Windows so all four edges/corners display their usual resize cursors.
+
+**This PC\** is a registered `TVirtualFileSource`, not an overlay. Normal tabs,
+file-source history, path resolution, directory links and the standard column grid
+are used. An optional root-parent path contract lets filesystem drive roots expose
+This PC as their parent while archives/UNC roots retain their normal navigation.
+This PC has no parent and exposes no destructive volume operations. Drive links
+resolve to real roots, including when opened in new tabs. The old shell namespace
+remains available for Windows/MTP devices. This PC is bookmarkable and supports
+custom labels and Fantaz Bookmarks import/export.
+
+Drive enumeration uses `GetLogicalDrives`; full 64-bit `GetDiskFreeSpaceExW` values
+populate numeric, cloneable properties for Capacity, Free space and Used space.
+Usage bars are painted by the file-source UI handler, using the grid-provided canvas
+and column function. Queries run on the existing listing worker and skip network
+and optical capacity probes to avoid waking media/contacting remote servers.
+Unreadable capacities show Unavailable. Explorer-style precision is used.
+
+Validation: Windows x64 DarkWin build passes (upstream warnings remain). The VFS
+integration test verifies registration/persisted source class, drive-root parent
+contract, drive count, link resolution, cloned property formatting, numeric capacity,
+and total/free/used against Windows for all five drives. It also checks all eight
+native dark-window edge/corner cursor messages. Run with
+`powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-thispc.ps1`.
+Image scaling, source release, video thumbnails, audio/video play/pause/seek/resume,
+text encoding/limits/binary rejection, narrow-width layout and bookmark storage tests
+pass. UI inspection confirmed the normal This PC tab and drive-link navigation;
+other windows/user input interrupted some visual checks, so full visual coverage
+of every narrow layout and cursor hover is not claimed.

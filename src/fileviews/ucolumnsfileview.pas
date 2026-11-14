@@ -2044,6 +2044,7 @@ begin
     params.col:= aCol;
     params.row:= aRow;
     params.displayFile:= aFile;
+    params.columnFunction := ColumnsSet.GetColumnFuncString(aCol);
     params.drawingRect:= aRect;
     params.focused:= (gdSelected in aState) and ColumnsView.Active;
 

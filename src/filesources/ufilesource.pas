@@ -60,6 +60,8 @@ type
     sender: TObject;
     fs: IFileSource;
     displayFile: TDisplayFile;
+    canvas: TCanvas;
+    columnFunction: String; // Empty outside a columns view.
 
     multiColumns: Boolean;   // True for ColumnsView, False for BriefView
     col: Integer;
@@ -190,6 +192,7 @@ type
     function GetDisplayFileName(aFile: TFile): String;
 
     function IsPathAtRoot(Path: String): Boolean;
+    function GetRootParentPath(const Path: String): String;
     function GetParentDir(sPath : String): String;
     function GetRootDir(sPath : String): String; overload;
     function GetRootDir: String; overload;
@@ -403,6 +406,9 @@ type
     function GetFileName(aFile: TFile): String; virtual;
 
     function IsPathAtRoot(Path: String): Boolean; virtual;
+    // Optional parent in another registered file source, above this source's root.
+    // An empty result keeps the usual nested-file-source history navigation.
+    function GetRootParentPath(const Path: String): String; virtual;
 
     function GetParentDir(sPath : String): String; virtual;
     function GetRootDir(sPath : String): String; virtual; overload;
@@ -704,6 +710,11 @@ end;
 function TFileSource.GetParentDir(sPath : String): String;
 begin
   Result := DCStrUtils.GetParentDir(sPath);
+end;
+
+function TFileSource.GetRootParentPath(const Path: String): String;
+begin
+  Result := '';
 end;
 
 function TFileSource.GetRootDir(sPath : String): String;

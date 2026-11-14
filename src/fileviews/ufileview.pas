@@ -154,6 +154,7 @@ type
     FOnBeforeChangePath : TOnBeforeChangePath;
     FOnAfterChangePath : TOnAfterChangePath;
     FOnChangeActiveFile: TOnChangeActiveFile;
+    FOnPreviewFileChanged: TOnChangeActiveFile;
     FOnActivate : TOnActivate;
     FOnFileListChanged : TOnFileListChanged;
     FLoadingFileListLongTimer: TTimer;
@@ -303,6 +304,7 @@ type
     procedure ChooseFile(const AFile: TDisplayFile; FolderMode: Boolean = False); virtual;
     function DimColor(AColor: TColor): TColor;
     procedure DoActiveChanged; virtual;
+    procedure DoChangeActiveFile(const AFile: TFile);
     procedure DoFileUpdated(AFile: TDisplayFile; {%H-}UpdatedProperties: TFilePropertiesTypes = []); virtual;
     procedure DoHandleKeyDown(var Key: Word; Shift: TShiftState); virtual;
     {en
@@ -566,6 +568,7 @@ type
     property OnBeforeChangePath : TOnBeforeChangePath read FOnBeforeChangePath write FOnBeforeChangePath;
     property OnAfterChangePath : TOnAfterChangePath read FOnAfterChangePath write FOnAfterChangePath;
     property OnChangeActiveFile : TOnChangeActiveFile read FOnChangeActiveFile write FOnChangeActiveFile;
+    property OnPreviewFileChanged: TOnChangeActiveFile read FOnPreviewFileChanged write FOnPreviewFileChanged;
     property OnActivate : TOnActivate read FOnActivate write FOnActivate;
     {en
        Called when files on the file source in the currently displayed path
@@ -791,6 +794,7 @@ begin
     AFileView.OnAfterChangePath := Self.OnAfterChangePath;
     AFileView.OnActivate := Self.OnActivate;
     AFileView.OnFileListChanged := Self.OnFileListChanged;
+    AFileView.OnPreviewFileChanged := Self.OnPreviewFileChanged;
 
     for I := 0 to FSavedSelection.Count - 1 do
       AFileView.FSavedSelection.Add(FSavedSelection.Strings[I]);
@@ -969,6 +973,12 @@ end;
 procedure TFileView.DoActiveChanged;
 begin
   // Empty.
+end;
+
+procedure TFileView.DoChangeActiveFile(const AFile: TFile);
+begin
+  if Assigned(FOnChangeActiveFile) then FOnChangeActiveFile(Self, AFile);
+  if Assigned(FOnPreviewFileChanged) then FOnPreviewFileChanged(Self, AFile);
 end;
 
 procedure TFileView.DoFileUpdated(AFile: TDisplayFile; UpdatedProperties: TFilePropertiesTypes);
@@ -3065,6 +3075,14 @@ begin
   // Check if this is root level of the current file source.
   if FileSource.IsPathAtRoot(CurrentPath) then
   begin
+    sUpLevel := FileSource.GetRootParentPath(CurrentPath);
+    if AllowChangingFileSource and (sUpLevel <> '') then
+    begin
+      PreviousSubDirectory := ExcludeTrailingPathDelimiter(CurrentPath);
+      ChooseFileSource(Self, sUpLevel);
+      SetActiveFile(PreviousSubDirectory);
+      Exit;
+    end;
     // If there is a higher level file source then change to it.
     if (FileSourcesCount > 1) and AllowChangingFileSource then
     begin
@@ -3094,7 +3112,7 @@ begin
      (aFile.IsDirectory or aFile.IsLinkToDirectory) then
   begin
     if fspDontChangePath in FileSource.Properties then
-      SetFileSystemPath(Self, aFile.FullPath)
+      SetFileSystemPath(Self, FileSource.GetRealPath(aFile.FullPath))
     else
       CurrentPath := CurrentPath + IncludeTrailingPathDelimiter(FileSource.GetFileName(aFile));
   end;

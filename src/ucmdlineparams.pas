@@ -27,7 +27,7 @@ implementation
 
 uses
   Forms, Dialogs, SysUtils, uOSUtils, uDCUtils, uGlobsPaths, getopts, uDebug,
-  uLng, uClipboard, DCStrUtils;
+  uLng, uClipboard, DCStrUtils, uThisPCPath;
 
 function HasCommandLinePath(const Params: TCommandLineParams): Boolean;
 begin
@@ -38,6 +38,9 @@ end;
 function DecodePath(const Path: String): String;
 begin
   Result := TrimQuotes(Path);
+  {$IFDEF MSWINDOWS}
+  if IsThisPCPath(Result) then Exit(ThisPCPath);
+  {$ENDIF}
   if Pos(fileScheme, Result) = 1 then
   begin
     Result:= URIDecode(Copy(Result, 8, MaxInt));

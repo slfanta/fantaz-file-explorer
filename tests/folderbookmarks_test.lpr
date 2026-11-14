@@ -106,6 +106,20 @@ begin
   try
     Store.Load;
     Check((Store.Count = 0) and Store.PaneVisible, 'First-run pane starts empty and visible');
+    Check(Store.Add(BookmarkThisPCPath), 'This PC can be bookmarked without a filesystem path');
+    Check(not Store.Add(BookmarkThisPCPath), 'This PC is not duplicated');
+    Check(Store.DisplayNames[0] = 'This PC', 'This PC has a readable default name');
+    Store.Rename(0, 'My drives');
+    ExportFile := Root + '/This PC.' + FolderBookmarksExtension;
+    Store.ExportToFile(ExportFile);
+    Imported := TFolderBookmarks.Create(Root + '/this-pc-imported.json');
+    try
+      Check((Imported.ImportFromFile(ExportFile) = 1) and (Imported[0] = BookmarkThisPCPath) and
+        (Imported.DisplayNames[0] = 'My drives'), 'This PC kind and custom name survive export/import');
+    finally
+      Imported.Free;
+    end;
+    Store.Remove(0);
     Check(Store.Add(A), 'Add first folder');
     Check(not Store.Add(A + '/'), 'Trailing slash must not create a duplicate');
     {$IFDEF MSWINDOWS}

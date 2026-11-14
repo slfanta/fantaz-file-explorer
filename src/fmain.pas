@@ -60,7 +60,7 @@ uses
   , uDarwinApplication
   , uDarwinFileView
   {$ENDIF}
-  , Types, LMessages, uBookmarksPane;
+  , Types, LMessages, uBookmarksPane, uMediaPreviewPane;
 
 type
 
@@ -741,6 +741,23 @@ type
     FStartupExternalLaunch: Boolean;
     FBookmarksPane: TBookmarksPane;
     FBookmarksSplitter: TSplitter;
+    FMediaPreview: TMediaPreviewPane;
+    FPreviewSplitter: TSplitter;
+    FThisPCMenu, FThisPCBookmarkMenu: TMenuItem;
+    FRightPaneVisible: Boolean;
+    FFittingSidePanes: Boolean;
+    FRightPaneMenu, FPreviewPaneMenu: TMenuItem;
+    procedure ShowThisPC(Sender: TObject);
+    procedure BookmarkThisPC(Sender: TObject);
+    procedure ToggleRightFilePane(Sender: TObject);
+    procedure ToggleMediaPreview(Sender: TObject);
+    procedure ApplyFilePaneLayout;
+    procedure UpdateMediaPreview;
+    procedure FileViewPreviewChanged(FileView: TFileView; const AFile: TFile);
+    procedure SavePanePreferences;
+    procedure FitSidePanes;
+    procedure SidePaneCanResize(Sender: TObject; var NewSize: Integer; var Accept: Boolean);
+    procedure SidePaneMoved(Sender: TObject);
     procedure OpenBookmarkFolder(const Path: String);
     procedure UpdateBookmarkFolder;
     procedure PresentExternalWindow;
@@ -995,7 +1012,7 @@ uses
   Laz2_XMLRead, DCOSUtils, DCStrUtils, fOptions, fOptionsFrame, fOptionsToolbar, uClassesEx,
   uHotDir, uFileSorting, DCBasicTypes, foptionsDirectoryHotlist, uConnectionManager,
   fOptionsToolbarBase, fOptionsToolbarMiddle, fEditor, uColumns, StrUtils, uSysFolders,
-  uColumnsFileView, dmHigh, uFileSourceOperationMisc
+  uColumnsFileView, dmHigh, uFileSourceOperationMisc, uPaneLayout, uFolderBookmarks
 {$IFDEF MSWINDOWS}
   , uShellFileSource, uNetworkThread, uMyWindows
 {$ENDIF}
@@ -1149,6 +1166,7 @@ var
   I: Integer;
 begin
   FStartupExternalLaunch := CommandLineParams.Client or HasCommandLinePath(CommandLineParams);
+  FRightPaneVisible := gConfig.GetValue(gConfig.RootNode, 'MainWindow/Panes/RightVisible', True);
   Application.OnException := @AppException;
   Application.OnActivate := @AppActivate;
   Application.OnDeActivate := @AppDeActivate;
@@ -1280,9 +1298,49 @@ begin
   FBookmarksSplitter := TSplitter.Create(Self);
   FBookmarksSplitter.Parent := Self;
   FBookmarksSplitter.Align := alLeft;
+  FBookmarksSplitter.ResizeStyle := rsLine;
+  FBookmarksSplitter.AutoSnap := False;
+  FBookmarksSplitter.MinSize := MulDiv(120, Screen.PixelsPerInch, 96);
+  FBookmarksSplitter.OnCanResize := @SidePaneCanResize;
+  FBookmarksSplitter.OnMoved := @SidePaneMoved;
   FBookmarksSplitter.Left := FBookmarksPane.Width;
   FBookmarksSplitter.Visible := FBookmarksPane.Visible;
   actToggleBookmarksPane.Checked := FBookmarksPane.Visible;
+
+  FMediaPreview := TMediaPreviewPane.Create(Self);
+  FMediaPreview.Visible := False;
+  FMediaPreview.Parent := Self;
+  FMediaPreview.Width := MulDiv(EnsureRange(gConfig.GetValue(gConfig.RootNode, 'MainWindow/Panes/PreviewWidth', 320),
+    200, 800), Screen.PixelsPerInch, 96);
+  FMediaPreview.SetPaneVisible(gConfig.GetValue(gConfig.RootNode, 'MainWindow/Panes/PreviewVisible', False));
+  FPreviewSplitter := TSplitter.Create(Self);
+  FPreviewSplitter.Parent := Self;
+  FPreviewSplitter.Align := alRight;
+  FPreviewSplitter.Left := FMediaPreview.Left - FPreviewSplitter.Width;
+  FPreviewSplitter.ResizeStyle := rsLine;
+  FPreviewSplitter.AutoSnap := False;
+  FPreviewSplitter.MinSize := MulDiv(200, Screen.PixelsPerInch, 96);
+  FPreviewSplitter.OnCanResize := @SidePaneCanResize;
+  FPreviewSplitter.OnMoved := @SidePaneMoved;
+  FPreviewSplitter.Visible := FMediaPreview.Visible;
+  FRightPaneMenu := TMenuItem.Create(mnuShow);
+  FRightPaneMenu.Caption := 'Right file pane';
+  FRightPaneMenu.Checked := FRightPaneVisible;
+  FRightPaneMenu.OnClick := @ToggleRightFilePane;
+  mnuShow.Insert(5, FRightPaneMenu);
+  FPreviewPaneMenu := TMenuItem.Create(mnuShow);
+  FPreviewPaneMenu.Caption := 'Preview pane';
+  FPreviewPaneMenu.Checked := FMediaPreview.Visible;
+  FPreviewPaneMenu.OnClick := @ToggleMediaPreview;
+  mnuShow.Insert(6, FPreviewPaneMenu);
+  FThisPCMenu := TMenuItem.Create(mnuShow);
+  FThisPCMenu.Caption := 'This PC';
+  FThisPCMenu.OnClick := @ShowThisPC;
+  mnuShow.Insert(5, FThisPCMenu);
+  FThisPCBookmarkMenu := TMenuItem.Create(mnuBookmarks);
+  FThisPCBookmarkMenu.Caption := 'Add This PC to bookmarks';
+  FThisPCBookmarkMenu.OnClick := @BookmarkThisPC;
+  mnuBookmarks.Add(FThisPCBookmarkMenu);
 
   // Must be after LoadTabs
   TDriveWatcher.Initialize(GetWindowHandle(Application.MainForm));
@@ -1867,6 +1925,7 @@ end;
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
   DCDebug('Destroying main form');
+  FreeAndNil(FMediaPreview);
   if Assigned(FBookmarksPane) then
   try
     FBookmarksPane.SavePreferences;
@@ -2570,6 +2629,11 @@ begin
     FBookmarksPane.MatchHeaderHeight(mnuMain.Height);
     FBookmarksPane.ApplyToolbarStyle;
   end;
+  if Assigned(FMediaPreview) then
+  begin
+    FMediaPreview.ApplyStyle(mnuMain.Height);
+    UpdateMediaPreview;
+  end;
   if FStartupExternalLaunch then
   begin
     FStartupExternalLaunch := False;
@@ -2762,6 +2826,7 @@ begin
   UpdateTreeViewPath;
   UpdateMainTitleBar;
   UpdateBookmarkFolder;
+  UpdateMediaPreview;
 end;
 
 procedure TfrmMain.nbPageMouseUp(Sender: TObject; Button: TMouseButton;
@@ -4307,6 +4372,7 @@ end;
 
 procedure TfrmMain.FormResize(Sender: TObject);
 begin
+  FitSidePanes;
   UpdatePrompt;
 end;
 
@@ -4446,6 +4512,7 @@ end;
 
 procedure TfrmMain.pnlLeftResize(Sender: TObject);
 begin
+  if not FRightPaneVisible then Exit;
   if gDriveBarSyncWidth then
   begin
     if gDriveBar1 and gDriveBar2 and not gHorizontalFilePanels then
@@ -4528,6 +4595,7 @@ procedure TfrmMain.pnlNotebooksResize(Sender: TObject);
 var
   Delta: Integer;
 begin
+  if not FRightPaneVisible then Exit;
   if not FResizingFilePanels then
   begin
     FResizingFilePanels := True;
@@ -4552,6 +4620,7 @@ procedure TfrmMain.pnlRightResize(Sender: TObject);
 var
   AWidth: Integer;
 begin
+  if not FRightPaneVisible then Exit;
   if gDriveBarSyncWidth then
   begin
     if gDriveBar1 and not gHorizontalFilePanels then
@@ -4961,6 +5030,7 @@ begin
           UpdateSelectedDrive(ANoteBook);
           UpdatePrompt;
           UpdateBookmarkFolder;
+          UpdateMediaPreview;
         end;
         // Update page hint
         ANoteBook.Hint := FileView.CurrentPath;
@@ -4989,6 +5059,7 @@ begin
       UpdateFreeSpace(Page.Notebook.Side, False);
     end;
   UpdateFileView;
+  UpdateMediaPreview;
 end;
 
 procedure TfrmMain.FileViewFilesChanged(FileView: TFileView);
@@ -5014,6 +5085,7 @@ end;
 
 procedure TfrmMain.SetActiveFrame(FileView: TFileView);
 begin
+  if not FRightPaneVisible and (FileView = FrameRight) then FileView := FrameLeft;
   FileView.SetFocus;
   if (fspDirectAccess in FileView.FileSource.GetProperties) then
   begin
@@ -5046,10 +5118,164 @@ procedure TfrmMain.UpdateBookmarkFolder;
 begin
   if not Assigned(FBookmarksPane) then Exit;
   if Assigned(FrameLeft) and Assigned(FrameLeft.FileSource) and
-     FrameLeft.FileSource.IsClass(TFileSystemFileSource) then
+     (FrameLeft.FileSource.IsClass(TFileSystemFileSource) or
+      (FrameLeft.FileSource.FileSystem = 'This PC')) then
     FBookmarksPane.SetCurrentFolder(FrameLeft.CurrentPath)
   else
     FBookmarksPane.SetCurrentFolder('');
+end;
+
+procedure TfrmMain.FileViewPreviewChanged(FileView: TFileView; const AFile: TFile);
+begin
+  if not Assigned(FMediaPreview) or not FMediaPreview.Visible or (FileView <> ActiveFrame) then Exit;
+  if Assigned(AFile) and AFile.IsNameValid and not AFile.IsDirectory and
+     not AFile.IsLinkToDirectory and FileView.FileSource.IsClass(TFileSystemFileSource) then
+    FMediaPreview.PreviewFile(AFile.FullPath)
+  else
+    FMediaPreview.PreviewFile('');
+end;
+
+procedure TfrmMain.UpdateMediaPreview;
+var
+  AFile: TFile;
+begin
+  if not Assigned(FMediaPreview) or not FMediaPreview.Visible or not Assigned(ActiveFrame) then Exit;
+  AFile := ActiveFrame.CloneActiveFile;
+  try
+    FileViewPreviewChanged(ActiveFrame, AFile);
+  finally
+    AFile.Free;
+  end;
+end;
+
+procedure TfrmMain.SavePanePreferences;
+begin
+  gConfig.SetValue(gConfig.RootNode, 'MainWindow/Panes/RightVisible', FRightPaneVisible);
+  if Assigned(FMediaPreview) then
+  begin
+    gConfig.SetValue(gConfig.RootNode, 'MainWindow/Panes/PreviewVisible', FMediaPreview.Visible);
+    gConfig.SetValue(gConfig.RootNode, 'MainWindow/Panes/PreviewWidth', MulDiv(FMediaPreview.Width, 96, Screen.PixelsPerInch));
+  end;
+end;
+
+procedure TfrmMain.ToggleRightFilePane(Sender: TObject);
+begin
+  QuickViewClose;
+  if FRightPaneVisible then SetActiveFrame(fpLeft);
+  FRightPaneVisible := not FRightPaneVisible;
+  UpdateWindowView;
+  SavePanePreferences;
+end;
+
+procedure TfrmMain.ToggleMediaPreview(Sender: TObject);
+begin
+  DisableAlign;
+  try
+  FMediaPreview.SetPaneVisible(not FMediaPreview.Visible);
+  FPreviewSplitter.Visible := FMediaPreview.Visible;
+  FPreviewPaneMenu.Checked := FMediaPreview.Visible;
+  FitSidePanes;
+  finally
+    EnableAlign;
+  end;
+  UpdateMediaPreview;
+  SavePanePreferences;
+end;
+
+procedure TfrmMain.ApplyFilePaneLayout;
+begin
+  pnlRight.Visible := FRightPaneVisible;
+  MainSplitter.Visible := FRightPaneVisible;
+  MiddleToolBar.Visible := FRightPaneVisible and gMiddleToolBar;
+  pnlDskRight.Visible := FRightPaneVisible;
+  dskRight.Visible := FRightPaneVisible;
+  if Assigned(FRightPaneMenu) then FRightPaneMenu.Checked := FRightPaneVisible;
+  if not FRightPaneVisible then
+  begin
+    pnlLeft.Align := alClient;
+    pnlLeft.BorderSpacing.Right := 0;
+    pnlLeft.BorderSpacing.Bottom := 0;
+    pnlDskLeft.Constraints.MinWidth := 0;
+    pnlDskLeft.Constraints.MaxWidth := 0;
+    pnlDskLeft.Width := pnlDisk.ClientWidth;
+  end
+  else
+  begin
+    pnlDiskResize(pnlDisk);
+    pnlNotebooksResize(pnlNotebooks);
+    pnlLeftResize(pnlLeft);
+    pnlRightResize(pnlRight);
+  end;
+  FitSidePanes;
+end;
+
+procedure TfrmMain.FitSidePanes;
+var
+  Bookmarks, Preview, CenterMinimum, OtherWidth, MinimumWidth: Integer;
+begin
+  if FFittingSidePanes or not Assigned(FMediaPreview) or not Assigned(FPreviewSplitter) then Exit;
+  FFittingSidePanes := True;
+  DisableAlign;
+  try
+    CenterMinimum := MulDiv(240, Screen.PixelsPerInch, 96);
+    if FRightPaneVisible and not gHorizontalFilePanels then
+      CenterMinimum := MulDiv(360, Screen.PixelsPerInch, 96);
+    Bookmarks := 0; Preview := 0; OtherWidth := 0;
+    if FBookmarksPane.Visible then
+    begin
+      Bookmarks := FBookmarksPane.Width;
+      Inc(OtherWidth, FBookmarksSplitter.Width);
+    end;
+    if FMediaPreview.Visible then
+    begin
+      Preview := FMediaPreview.Width;
+      Inc(OtherWidth, FPreviewSplitter.Width);
+    end;
+    if TreePanel.Visible then Inc(OtherWidth, TreePanel.Width + TreeSplitter.Width);
+    MinimumWidth := CenterMinimum + OtherWidth;
+    if FBookmarksPane.Visible then Inc(MinimumWidth, FBookmarksPane.Constraints.MinWidth);
+    if FMediaPreview.Visible then Inc(MinimumWidth, FMediaPreview.Constraints.MinWidth);
+    Constraints.MinWidth := MinimumWidth + Width - ClientWidth;
+    FitSidePaneWidths(ClientWidth - OtherWidth, CenterMinimum,
+      FBookmarksPane.Constraints.MinWidth, FMediaPreview.Constraints.MinWidth, Bookmarks, Preview);
+    if FBookmarksPane.Visible and (FBookmarksPane.Width <> Bookmarks) then FBookmarksPane.Width := Bookmarks;
+    if FMediaPreview.Visible and (FMediaPreview.Width <> Preview) then FMediaPreview.Width := Preview;
+  finally
+    EnableAlign;
+    FFittingSidePanes := False;
+  end;
+end;
+
+procedure TfrmMain.SidePaneCanResize(Sender: TObject; var NewSize: Integer; var Accept: Boolean);
+var
+  CenterMinimum, OtherWidth, Minimum, Maximum: Integer;
+begin
+  CenterMinimum := MulDiv(240, Screen.PixelsPerInch, 96);
+  if FRightPaneVisible and not gHorizontalFilePanels then
+    CenterMinimum := MulDiv(360, Screen.PixelsPerInch, 96);
+  OtherWidth := 0;
+  if FBookmarksPane.Visible then Inc(OtherWidth, FBookmarksSplitter.Width);
+  if FMediaPreview.Visible then Inc(OtherWidth, FPreviewSplitter.Width);
+  if TreePanel.Visible then Inc(OtherWidth, TreePanel.Width + TreeSplitter.Width);
+  if Sender = FBookmarksSplitter then
+  begin
+    Minimum := FBookmarksPane.Constraints.MinWidth;
+    if FMediaPreview.Visible then Inc(OtherWidth, FMediaPreview.Width);
+  end
+  else
+  begin
+    Minimum := FMediaPreview.Constraints.MinWidth;
+    if FBookmarksPane.Visible then Inc(OtherWidth, FBookmarksPane.Width);
+  end;
+  Maximum := Max(Minimum, ClientWidth - OtherWidth - CenterMinimum);
+  NewSize := EnsureRange(NewSize, Minimum, Maximum);
+  Accept := True;
+end;
+
+procedure TfrmMain.SidePaneMoved(Sender: TObject);
+begin
+  FitSidePanes;
+  SavePanePreferences;
 end;
 
 procedure TfrmMain.OpenBookmarkFolder(const Path: String);
@@ -5059,6 +5285,17 @@ begin
     SetActiveFrame(fpLeft);
     FrameLeft.SetFocus;
   end;
+end;
+
+procedure TfrmMain.ShowThisPC(Sender: TObject);
+begin
+  QuickViewClose;
+  OpenBookmarkFolder(BookmarkThisPCPath);
+end;
+
+procedure TfrmMain.BookmarkThisPC(Sender: TObject);
+begin
+  AddFolderBookmark(BookmarkThisPCPath);
 end;
 
 procedure TfrmMain.AddFolderBookmark(const Path: String);
@@ -5082,6 +5319,7 @@ begin
   end;
   FBookmarksSplitter.Visible := FBookmarksPane.Visible;
   actToggleBookmarksPane.Checked := FBookmarksPane.Visible;
+  FitSidePanes;
 end;
 
 procedure TfrmMain.UpdateShellTreeView;
@@ -5361,6 +5599,7 @@ begin
     OnAfterChangePath := @FileViewAfterChangePath;
     OnActivate := @FileViewActivate;
     OnFileListChanged := @FileViewFilesChanged;
+    OnPreviewFileChanged := @FileViewPreviewChanged;
   end;
 end;
 
@@ -6030,6 +6269,8 @@ begin
     UpdateMainTitleBar;
 
     FInitializedView := True;
+    ApplyFilePaneLayout;
+    if Assigned(FMediaPreview) then FMediaPreview.ApplyStyle(mnuMain.Height);
   finally
     EnableAutoSizing;
   end;
@@ -6440,6 +6681,7 @@ end;
 
 procedure TfrmMain.SetPanelSelected(AValue: TFilePanelSelect);
 begin
+  if not FRightPaneVisible and (AValue = fpRight) then AValue := fpLeft;
   if PanelSelected = AValue then Exit;
   PanelSelected := AValue;
   UpdateTreeViewPath;
@@ -6507,7 +6749,7 @@ begin
   if not CommandLineParams.ActivePanelSpecified then
   begin
     CommandLineParams.ActivePanelSpecified:= True;
-    CommandLineParams.ActiveRight := gActiveRight and (CommandLineParams.ActivePanelPath[0] = #0);
+    CommandLineParams.ActiveRight := FRightPaneVisible and gActiveRight and (CommandLineParams.ActivePanelPath[0] = #0);
   end;
 
   LoadTabsCommandLine(CommandLineParams);
@@ -6564,6 +6806,11 @@ begin
   LoadPanel(nbLeft,  Params.LeftPath);
 
   //-- set path for right panel (if set)
+  if (Params.RightPath[0] <> #0) or (Params.ActivePanelSpecified and Params.ActiveRight) then
+  begin
+    FRightPaneVisible := True;
+    if FInitializedView then UpdateWindowView;
+  end;
   LoadPanel(nbRight, Params.RightPath);
 
   //-- set active panel, if needed
@@ -6745,6 +6992,7 @@ var
 begin
   try
     DebugLn('Saving configuration');
+    SavePanePreferences;
 
     if gSaveCmdLineHistory then
       glsCmdLineHistory.Assign(edtCommand.Items);

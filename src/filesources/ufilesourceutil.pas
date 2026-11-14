@@ -264,7 +264,7 @@ end;
 function ChooseFileSource(aFileView: TFileView; const aPath: String;
   bLocal: Boolean): Boolean;
 var
-  RemotePath: String;
+  RemotePath, LocalPath: String;
   FileSource: IFileSource;
 begin
   Result:= True;
@@ -273,6 +273,14 @@ begin
   // If found special FileSource for path
   if Assigned(FileSource) then
     begin
+      // Virtual directory links (such as a drive inside This PC) can also be
+      // opened directly, in a new tab, or from saved history/bookmarks.
+      LocalPath := FileSource.GetRealPath(RemotePath);
+      if (fspLinksToLocalFiles in FileSource.Properties) and (LocalPath <> RemotePath) then
+      begin
+        SetFileSystemPath(aFileView, LocalPath);
+        Exit(mbSetCurrentDir(LocalPath));
+      end;
       // If path is URI
       if RemotePath <> aPath then
         aFileView.AddFileSource(FileSource, RemotePath)

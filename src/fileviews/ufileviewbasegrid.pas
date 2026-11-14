@@ -276,6 +276,7 @@ begin
   params:= Default( TFileSourceUIParams );
   params.sender:= fileView;
   params.fs:= fileView.FileSource;
+  params.canvas := Canvas;
   params.multiColumns:= self.isMultiColumns;
 
   handler:= params.fs.GetUIHandler;

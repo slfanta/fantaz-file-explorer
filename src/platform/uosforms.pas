@@ -140,7 +140,7 @@ uses
   , uDCReadRSVG, uFileSourceUtil, uGdiPlusJPEG, uListGetPreviewBitmap
   , Clipbrd, JwaDbt, uThumbnailProvider, uShellFolder
   , uRecycleBinFileSource, uWslFileSource, uDCReadHEIF, uDCReadJXL
-  , uDCReadWIC, uShellFileSource, uPixMapManager
+  , uDCReadWIC, uShellFileSource, uThisPCFileSource, uThisPCPath, uPixMapManager
     {$IF DEFINED(DARKWIN)}
     , uDarkStyle
     {$ELSEIF DEFINED(LCLQT5)}
@@ -569,7 +569,9 @@ begin
   // Register shell folder file source
   if (Win32MajorVersion > 5) then
   begin
-    RegisterVirtualFileSource(TShellFileSource.RootName, TShellFileSource.RootName, TShellFileSource);
+    RegisterVirtualFileSource('This PC', ThisPCPath, TThisPCFileSource);
+    // Retain the shell namespace for MTP devices and saved shell paths.
+    RegisterVirtualFileSource('Windows devices', '\\\' + TShellFileSource.RootName, TShellFileSource);
   end;
   // Register recycle bin file source
   if CheckWin32Version(5, 1) then

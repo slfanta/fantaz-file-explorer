@@ -631,6 +631,19 @@ var
   R: TRect;
 begin
   case Msg of
+    WM_SETCURSOR:
+    begin
+      // LCL handles client cursors itself. Give the native sizing frame its
+      // standard cursor before the dark-form procedure forwards to LCL.
+      if (HWND(WParam) = Window) and
+         ((GetWindowLongPtr(Window, GWL_STYLE) and WS_THICKFRAME) <> 0) and
+         not IsZoomed(Window) and (LOWORD(LParam) in [HTLEFT..HTBOTTOMRIGHT]) then
+      begin
+        Result := DefWindowProcW(Window, Msg, WParam, LParam);
+        Exit;
+      end;
+      Result := CallWindowProc(CustomFormWndProc, Window, Msg, WParam, LParam);
+    end;
     WM_NCACTIVATE,
     WM_NCPAINT:
     begin

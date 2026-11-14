@@ -4,10 +4,11 @@ unit uFolderBookmarks;
 
 interface
 
-uses Classes, SysUtils;
+uses Classes, SysUtils, uThisPCPath;
 
 const
   FolderBookmarksExtension = 'fbm';
+  BookmarkThisPCPath = ThisPCPath;
 
 type
   TFolderBookmarks = class
@@ -49,6 +50,7 @@ uses fpjson, jsonparser, LazFileUtils, LazUTF8;
 
 function NormalizePath(const Path: String): String;
 begin
+  if IsThisPCPath(Path) then Exit(BookmarkThisPCPath);
   Result := IncludeTrailingPathDelimiter(ExpandFileNameUTF8(Path));
 end;
 
@@ -75,7 +77,8 @@ begin
   for I := 0 to Paths.Count - 1 do
   begin
     Item := TJSONObject.Create;
-    Item.Add('kind', 'folder');
+    if Paths[I] = BookmarkThisPCPath then Item.Add('kind', 'this-pc')
+    else Item.Add('kind', 'folder');
     Item.Add('path', Paths[I]);
     if Labels[I] <> '' then Item.Add('name', Labels[I]);
     Items.Add(Item);
@@ -102,10 +105,14 @@ begin
   begin
     if not (Items[I] is TJSONObject) then raise EConvertError.Create('Invalid bookmark');
     Item := TJSONObject(Items[I]);
-    if Item.Get('kind', '') <> 'folder' then raise EConvertError.Create('Unsupported bookmark kind');
-    Path := Item.Get('path', '');
-    if (Path = '') or (Pos(#0, Path) > 0) or not FilenameIsAbsolute(Path) then
-      raise EConvertError.Create('Invalid bookmark path');
+    if Item.Get('kind', '') = 'this-pc' then Path := BookmarkThisPCPath
+    else
+    begin
+      if Item.Get('kind', '') <> 'folder' then raise EConvertError.Create('Unsupported bookmark kind');
+      Path := Item.Get('path', '');
+      if (Path = '') or (Pos(#0, Path) > 0) or not FilenameIsAbsolute(Path) then
+        raise EConvertError.Create('Invalid bookmark path');
+    end;
     Path := NormalizePath(Path);
     Name := Trim(Item.Get('name', ''));
     ValidateBookmarkName(Name);
@@ -149,6 +156,7 @@ end;
 function TFolderBookmarks.GetDisplayName(Index: Integer): String;
 begin
   Result := FLabels[Index];
+  if (Result = '') and (FPaths[Index] = BookmarkThisPCPath) then Exit('This PC');
   if Result = '' then Result := ExtractFileName(ExcludeTrailingPathDelimiter(FPaths[Index]));
   if Result = '' then Result := FPaths[Index];
 end;
@@ -350,8 +358,9 @@ var
   I: Integer;
 begin
   Result := False;
-  if not DirectoryExistsUTF8(Path) then raise EConvertError.Create('Only existing folders can be bookmarked.');
   Normalized := NormalizePath(Path);
+  if (Normalized <> BookmarkThisPCPath) and not DirectoryExistsUTF8(Normalized) then
+    raise EConvertError.Create('Only existing folders can be bookmarked.');
   for I := 0 to Count - 1 do if SameFolder(FPaths[I], Normalized) then Exit;
   NewPaths := TStringList.Create;
   NewLabels := TStringList.Create;
