@@ -744,6 +744,7 @@ type
     FMediaPreview: TMediaPreviewPane;
     FPreviewSplitter: TSplitter;
     FThisPCMenu, FThisPCBookmarkMenu: TMenuItem;
+    FSaveBookmarksMenu: TMenuItem;
     FRightPaneVisible: Boolean;
     FFittingSidePanes: Boolean;
     FRightPaneMenu, FPreviewPaneMenu: TMenuItem;
@@ -1306,6 +1307,10 @@ begin
   FBookmarksSplitter.Left := FBookmarksPane.Width;
   FBookmarksSplitter.Visible := FBookmarksPane.Visible;
   actToggleBookmarksPane.Checked := FBookmarksPane.Visible;
+  FSaveBookmarksMenu := TMenuItem.Create(mnuBookmarks);
+  FSaveBookmarksMenu.Caption := 'Save bookmarks';
+  FSaveBookmarksMenu.OnClick := @FBookmarksPane.SaveBookmarks;
+  mnuBookmarks.Insert(0, FSaveBookmarksMenu);
 
   FMediaPreview := TMediaPreviewPane.Create(Self);
   FMediaPreview.Visible := False;

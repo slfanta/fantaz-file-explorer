@@ -40,6 +40,7 @@ begin
     Store.Remove(0);
     Store.Add(B);
     Check((Store.DisplayNames[0] = LabelText) and (Store.DisplayNames[1] = 'shared'), 'Remove and add keep labels aligned');
+    Store.Save;
     Reloaded := TFolderBookmarks.Create(FileName);
     try
       Reloaded.Load;
@@ -85,6 +86,77 @@ begin
     Marker.Free;
     Store.Free;
   end;
+end;
+
+procedure CheckExplicitSave(const Root: String);
+var
+  Store, Restarted, Imported: TFolderBookmarks;
+  A, B, FileName, ExportFile: String;
+  Raised: Boolean;
+begin
+  A := Root + '/save/one'; B := Root + '/save/two';
+  Check(ForceDirectoriesUTF8(A) and ForceDirectoriesUTF8(B), 'Create explicit-save fixtures');
+  FileName := Root + '/explicit.json';
+  ExportFile := Root + '/explicit.fbm';
+  Store := TFolderBookmarks.Create(FileName);
+  try
+    Store.Load;
+    Store.Add(A);
+    Check(Store.Modified and not FileExistsUTF8(FileName), 'Adding changes memory only');
+    Store.ExportToFile(ExportFile);
+    Check(Store.Modified and not FileExistsUTF8(FileName), 'Export is independent of saving the startup list');
+    Store.SavePreferences(False, 290);
+    Restarted := TFolderBookmarks.Create(FileName);
+    try
+      Restarted.Load;
+      Check((Restarted.Count = 0) and not Restarted.PaneVisible, 'Preference writes do not save pending additions');
+    finally Restarted.Free; end;
+    Store.Save;
+    Check(not Store.Modified, 'Explicit Save establishes the startup snapshot');
+    Store.Add(B); Store.Rename(0, 'Temporary hint'); Store.Move(0, 2); Store.Remove(1);
+    Store.SavePreferences(True, 310);
+    Restarted := TFolderBookmarks.Create(FileName);
+    try
+      Restarted.Load;
+      Check((Restarted.Count = 1) and (Restarted.IndexOfPath(A) = 0) and
+        (Restarted.DisplayNames[0] = 'one'), 'Unsaved add/rename/reorder/remove are discarded on restart');
+    finally Restarted.Free; end;
+    Store.Load;
+    Check(not Store.Modified and (Store.IndexOfPath(A) = 0), 'Refresh restores the last saved list');
+    Store.Add(B); Store.Rename(0, 'Saved hint'); Store.Move(0, 2);
+    // Make the backup destination unusable without altering the original file.
+    if FileExistsUTF8(FileName + '.previous') then DeleteFileUTF8(FileName + '.previous');
+    Check(ForceDirectoriesUTF8(FileName + '.previous'), 'Block atomic backup for failure test');
+    Raised := False;
+    try Store.Save; except on E: Exception do Raised := True; end;
+    Check(Raised and Store.Modified and (Store.IndexOfPath(B) = 0), 'Failed Save keeps the pending list for retry');
+    Check(RemoveDirUTF8(FileName + '.previous'), 'Remove isolated save-failure fixture');
+    Restarted := TFolderBookmarks.Create(FileName);
+    try
+      Restarted.Load;
+      Check((Restarted.Count = 1) and (Restarted.DisplayNames[0] = 'one'), 'Failed Save preserves the prior startup snapshot');
+    finally Restarted.Free; end;
+    Store.Save;
+    Restarted := TFolderBookmarks.Create(FileName);
+    try
+      Restarted.Load;
+      Check((Restarted.Count = 2) and (Restarted.IndexOfPath(B) = 0) and
+        (Restarted.DisplayNames[1] = 'Saved hint'), 'Explicit Save persists ordering and custom labels');
+    finally Restarted.Free; end;
+    Imported := TFolderBookmarks.Create(Root + '/pending-import.json');
+    try
+      Check(Imported.ImportFromFile(ExportFile) = 1, 'Import creates pending changes');
+      Imported.SavePreferences(True, 230);
+      Restarted := TFolderBookmarks.Create(Root + '/pending-import.json');
+      try
+        Restarted.Load;
+        Check(Restarted.Count = 0, 'Import does not save the startup list');
+        Imported.Save;
+        Restarted.Load;
+        Check(Restarted.Count = 1, 'Explicit Save publishes imported bookmarks');
+      finally Restarted.Free; end;
+    finally Imported.Free; end;
+  finally Store.Free; end;
 end;
 
 var
@@ -135,6 +207,7 @@ begin
     Check(Pos('folder with spaces', Store[0]) > 0, 'Drop at adjacent insertion boundary is a no-op');
     Store.Remove(1);
     Check(DirectoryExistsUTF8(B), 'Removing a bookmark must preserve the actual folder');
+    Store.Save;
     Store.SavePreferences(False, 250);
     Check(Store.IndexOfPath(A + '/') = 0, 'Current-folder matching normalizes separators');
     Check(Store.IndexOfPath(B) = -1, 'Unbookmarked folders do not match');
@@ -158,6 +231,7 @@ begin
         'Import keeps the current order then appends exported order and Unicode paths');
       Check(Imported.PaneVisible and (Imported.PaneWidth = 280), 'Import does not replace pane preferences');
       Check(Imported.ImportFromFile(ExportFile) = 0, 'Repeated imports skip duplicates');
+      Imported.Save;
       Text.LoadFromFile(ImportFile);
       BeforeImport := Text.Text;
       Text.Text := '{"format":"Fantaz Bookmarks","version":1,"bookmarks":[' +
@@ -186,6 +260,7 @@ begin
       try
         Reloaded.Load;
         Reloaded.Remove(0);
+        Reloaded.Save;
       finally
         Reloaded.Free;
       end;
@@ -261,5 +336,6 @@ begin
     Store.Free;
   end;
   CheckBookmarkLabels(Root);
+  CheckExplicitSave(Root);
   WriteLn('Bookmark persistence, path matching, export/import, merge order, Unicode, duplicate prevention, invalid-import preservation, insertion-order moves, missing-path and corruption checks passed.');
 end.

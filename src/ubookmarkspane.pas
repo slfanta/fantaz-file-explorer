@@ -19,6 +19,7 @@ type
     FBackgroundPopup: TPopupMenu;
     FOperations: TKASToolBar;
     FExportButton: TKASToolButton;
+    FSaveButton: TKASToolButton;
     FHeader: TPanel;
     FHeaderIcon: TPaintBox;
     FTitle: TLabel;
@@ -56,6 +57,7 @@ type
     procedure AddFolder(const Path: String);
     procedure TogglePane;
     procedure SavePreferences;
+    procedure SaveBookmarks(Sender: TObject);
     procedure SetCurrentFolder(const Path: String);
     procedure ApplyToolbarStyle;
     procedure MatchHeaderHeight(AHeight: Integer);
@@ -138,6 +140,11 @@ begin
   FOperations.OnLoadButtonGlyph := @LoadOperationGlyph;
   FOperations.OnToolButtonClick := @OperationClick;
   ApplyToolbarStyle;
+  Operation := TKASNormalItem.Create;
+  Operation.Icon := 'document-save';
+  Operation.Text := 'Save bookmarks';
+  Operation.Hint := 'Save current bookmarks for future startups';
+  FSaveButton := FOperations.AddButton(Operation);
   Operation := TKASNormalItem.Create;
   Operation.Icon := 'cm_saveselectiontofile';
   Operation.Text := 'Export bookmarks';
@@ -228,6 +235,18 @@ begin
   FCurrentIndex := FStore.IndexOfPath(FCurrentPath);
   FHoverIndex := -1;
   FExportButton.Enabled := FStore.LoadError = '';
+  FSaveButton.Enabled := (FStore.LoadError = '') and FStore.Modified;
+  if FStore.Modified then
+  begin
+    FTitle.Caption := 'Bookmarks *';
+    FTitle.Hint := 'Unsaved changes. Use Save bookmarks to keep this list for future startups.';
+  end
+  else
+  begin
+    FTitle.Caption := 'Bookmarks';
+    FTitle.Hint := 'The saved bookmarks list.';
+  end;
+  FTitle.ShowHint := True;
   FEmpty.Visible := FStore.Count = 0;
 end;
 
@@ -316,7 +335,19 @@ end;
 
 procedure TBookmarksPane.OperationClick(Sender: TObject);
 begin
-  if Sender = FExportButton then ExportBookmarks(Sender) else ImportBookmarks(Sender);
+  if Sender = FSaveButton then SaveBookmarks(Sender)
+  else if Sender = FExportButton then ExportBookmarks(Sender) else ImportBookmarks(Sender);
+end;
+
+procedure TBookmarksPane.SaveBookmarks(Sender: TObject);
+begin
+  try
+    FStore.Save;
+    RefreshItems;
+  except
+    on E: Exception do MessageDlg('Save bookmarks', E.Message + LineEnding +
+      'The current list is still unsaved.', mtError, [mbOK], 0);
+  end;
 end;
 
 procedure TBookmarksPane.SetCurrentFolder(const Path: String);
@@ -367,7 +398,7 @@ begin
     try
       Added := FStore.ImportFromFile(Dialog.FileName);
       RefreshItems;
-      MessageDlg('Import bookmarks', Format('%d bookmark(s) added. Existing bookmarks were kept; duplicates were skipped.', [Added]), mtInformation, [mbOK], 0);
+      MessageDlg('Import bookmarks', Format('%d bookmark(s) added. Use Save bookmarks to keep changes for future startups.', [Added]), mtInformation, [mbOK], 0);
     except
       on E: Exception do MessageDlg('Import bookmarks', E.Message, mtError, [mbOK], 0);
     end;
@@ -452,6 +483,7 @@ begin
     on E: Exception do
     begin
       FExportButton.Enabled := False;
+      FSaveButton.Enabled := False;
       FEmpty.Caption := 'Bookmarks could not be loaded. The saved list has been preserved.';
       MessageDlg('Refresh bookmarks', E.Message + LineEnding +
         'The displayed bookmarks have been kept.', mtError, [mbOK], 0);

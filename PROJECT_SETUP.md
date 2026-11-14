@@ -408,3 +408,25 @@ text encoding/limits/binary rejection, narrow-width layout and bookmark storage 
 pass. UI inspection confirmed the normal This PC tab and drive-link navigation;
 other windows/user input interrupted some visual checks, so full visual coverage
 of every narrow layout and cursor hover is not claimed.
+
+### Explicitly saved bookmark lists
+
+The bookmark toolbar and Bookmarks menu now include **Save bookmarks**. Add,
+remove, rename, drag reorder and import update an in-memory working list. The
+header shows `Bookmarks *` while it differs from the last saved snapshot; Save
+publishes it atomically and clears that marker. Starting again loads the latest
+saved snapshot. Closing the app does not save pending list edits or prompt.
+Pane visibility/width writes serialize only the saved snapshot, never pending
+edits. Refresh reloads the saved list and discards pending edits. Export writes
+the current list to a separate `.fbm` backup without saving the startup snapshot;
+import creates pending changes that require Save to persist. Existing saved
+bookmarks and `.fbm` documents remain compatible.
+
+Validation: extended storage tests cover unsaved changes discarded at startup,
+preference writes preserving the saved list, explicit persistence of labels/order,
+refresh reset, import/export independence and failed-save retry with the prior
+snapshot preserved. The Windows x64 DarkWin build passes.
+
+Checkpoint note: `checkpoint/0013-preview-native-thispc` was accidentally created
+before its commit and points to the preceding revision; it is preserved. Use
+`checkpoint/0014-preview-native-thispc` for that implementation.

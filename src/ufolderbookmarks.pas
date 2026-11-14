@@ -16,6 +16,7 @@ type
     FFileName: String;
     FPaths: TStringList;
     FLabels: TStringList;
+    FSavedPaths, FSavedLabels: TStringList;
     FLoadError: String;
     FVisible: Boolean;
     FWidth: Integer;
@@ -24,10 +25,12 @@ type
     function GetPath(Index: Integer): String;
     function GetDisplayName(Index: Integer): String;
     function GetCount: Integer;
+    function GetModified: Boolean;
   public
     constructor Create(const FileName: String);
     destructor Destroy; override;
     procedure Load;
+    procedure Save;
     function Add(const Path: String): Boolean;
     procedure Remove(Index: Integer);
     procedure Move(SourceIndex, InsertionIndex: Integer);
@@ -42,6 +45,7 @@ type
     property PaneVisible: Boolean read FVisible;
     property PaneWidth: Integer read FWidth;
     property LoadError: String read FLoadError;
+    property Modified: Boolean read GetModified;
   end;
 
 implementation
@@ -132,6 +136,8 @@ begin
   FFileName := FileName;
   FPaths := TStringList.Create;
   FLabels := TStringList.Create;
+  FSavedPaths := TStringList.Create;
+  FSavedLabels := TStringList.Create;
   FVisible := True;
   FWidth := 210;
 end;
@@ -140,6 +146,8 @@ destructor TFolderBookmarks.Destroy;
 begin
   FPaths.Free;
   FLabels.Free;
+  FSavedPaths.Free;
+  FSavedLabels.Free;
   inherited Destroy;
 end;
 
@@ -151,6 +159,11 @@ end;
 function TFolderBookmarks.GetPath(Index: Integer): String;
 begin
   Result := FPaths[Index];
+end;
+
+function TFolderBookmarks.GetModified: Boolean;
+begin
+  Result := not FPaths.Equals(FSavedPaths) or not FLabels.Equals(FSavedLabels);
 end;
 
 function TFolderBookmarks.GetDisplayName(Index: Integer): String;
@@ -181,6 +194,8 @@ begin
     begin
       FPaths.Clear;
       FLabels.Clear;
+      FSavedPaths.Clear;
+      FSavedLabels.Clear;
       Exit;
     end;
   end;
@@ -203,6 +218,8 @@ begin
           if NewWidth > 500 then NewWidth := 500;
           FPaths.Assign(NewPaths);
           FLabels.Assign(NewLabels);
+          FSavedPaths.Assign(NewPaths);
+          FSavedLabels.Assign(NewLabels);
           FVisible := NewVisible;
           FWidth := NewWidth;
         finally
@@ -346,9 +363,16 @@ end;
 
 procedure TFolderBookmarks.Commit(Paths, Labels: TStrings);
 begin
-  WriteState(Paths, Labels);
+  if FLoadError <> '' then raise EWriteError.Create('Bookmarks could not be loaded; the original file is preserved.');
   if Paths <> FPaths then FPaths.Assign(Paths);
   if Labels <> FLabels then FLabels.Assign(Labels);
+end;
+
+procedure TFolderBookmarks.Save;
+begin
+  WriteState(FPaths, FLabels);
+  FSavedPaths.Assign(FPaths);
+  FSavedLabels.Assign(FLabels);
 end;
 
 function TFolderBookmarks.Add(const Path: String): Boolean;
@@ -448,7 +472,8 @@ begin
   FVisible := Visible;
   FWidth := Width;
   try
-    WriteState(FPaths, FLabels);
+    // Window/pane preferences must never publish pending list edits.
+    WriteState(FSavedPaths, FSavedLabels);
   except
     FVisible := OldVisible;
     FWidth := OldWidth;
