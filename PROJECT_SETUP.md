@@ -310,6 +310,23 @@ request reused the existing instance and selected a differently cased file path.
 A folder request restored a minimized instance maximized, opened its contents
 in the left pane and updated the bookmark marker. Upstream compiler warnings remain.
 
+### Opus shell integration cleanup
+
+The user disabled Explorer Replacement and uninstalled Directory Opus. The main
+Opus Shell Execute Hook (`{3CF9ECE0-1A9F-11d2-8C73-00C06C2005DE}`) was removed by
+that uninstall. There were still 108 per-user COM registrations pointing to
+`Directory Opus\dopuslib.dll`; `tools/cleanup-opus-shell-registrations.ps1` backed
+them up and removed only those DLL registrations. Both registry views now report
+zero matching per-user registrations. Double Commander's folder associations
+remain correct. The running downloader was not stopped; a DLL already loaded
+in that process remains until it exits.
+
+The cleanup script supports Status, Cleanup and Restore. For rollback, pass the
+directory containing its manifest and individual registry exports using
+`-Action Restore -BackupDirectory <directory>`. Local backups are stored beneath
+`%LOCALAPPDATA%\DoubleCommanderIntegration`. No downloader project files were
+modified, and no Double Commander application rebuild was needed for this cleanup.
+
 Follow `AGENTS.md`: each completed revision gets a new descriptive commit and a
 new increasing `checkpoint/NNNN-short-description` tag. To inspect checkpoints:
 
