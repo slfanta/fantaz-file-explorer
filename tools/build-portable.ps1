@@ -2,12 +2,20 @@
 param(
     [string]$LazarusDir = '',
     [string]$SevenZip = 'C:\Program Files\7-Zip\7z.exe',
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string]$BuildProducts = ''
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+if ($BuildProducts -and -not $SkipBuild) { throw 'BuildProducts requires SkipBuild.' }
+if ($BuildProducts) {
+    $BuildProducts = (Resolve-Path -LiteralPath $BuildProducts).Path
+    foreach ($name in @('doublecmd.exe', 'doublecmd.zdli')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $BuildProducts $name))) { throw "Missing build product: $name" }
+    }
+}
 if (-not $LazarusDir) { $LazarusDir = Join-Path $repoRoot '.tools\lazarus' }
 $LazarusDir = (Resolve-Path -LiteralPath $LazarusDir).Path
 $fpcRoot = Join-Path $LazarusDir 'fpc\3.2.2'
@@ -120,7 +128,7 @@ try {
         $versionInfo.RevisionNr.Value
     } else { '0' }
     $version = "$($versionInfo.MajorVersionNr.Value).$($versionInfo.MinorVersionNr.Value).$micro"
-    $packageName = "doublecmd-$version-$stamp.x86_64-win64-portable"
+    $packageName = "fantaz-file-explorer-$version-$stamp.x86_64-win64-portable"
     $stageRoot = Join-Path $repoRoot "dist\$packageName"
     $packageRoot = Join-Path $stageRoot 'doublecmd'
     New-Item -ItemType Directory -Path $stageRoot | Out-Null
@@ -130,6 +138,11 @@ try {
         Invoke-BuildTool -Label 'stage-portable' -Program $env:ComSpec -Arguments @('/d', '/c', 'install\windows\install.bat')
     } finally {
         $env:BUILD_PACK_DIR = $previousPackDir
+    }
+    if ($BuildProducts) {
+        foreach ($name in @('doublecmd.exe', 'doublecmd.zdli')) {
+            Copy-Item -LiteralPath (Join-Path $BuildProducts $name) -Destination $packageRoot -Force
+        }
     }
     $settingsDir = Join-Path $packageRoot 'settings'
     New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
@@ -150,6 +163,7 @@ try {
     }
 
     $manifest = [ordered]@{
+        product = 'Fantaz File Explorer'
         version = $version
         target = 'x86_64-win64'
         buildMode = 'DarkWin'
@@ -157,6 +171,7 @@ try {
         workspaceCommit = (git rev-parse HEAD)
         workingTreeDirty = (@(git status --porcelain).Count -gt 0)
         reusedBuildProducts = [bool]$SkipBuild
+        executableSha256 = (Get-FileHash -LiteralPath (Join-Path $packageRoot 'doublecmd.exe') -Algorithm SHA256).Hash
         sourceCommit = (git log -1 --format=%H -- src components plugins sdk)
         shallowHistory = ((git rev-parse --is-shallow-repository) -eq 'true')
         lazarus = ((& $lazbuild --version) | Out-String).Trim()

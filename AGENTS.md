@@ -5,6 +5,15 @@ https://github.com/doublecmd/doublecmd.git. The local development target is
 Windows 11 x64 (`x86_64-win64`) using Lazarus and Free Pascal. See
 `PROJECT_SETUP.md` for the imported revision and build prerequisites.
 
+## Product identity
+
+The maintained application and future releases are named **Fantaz File Explorer**.
+Use that name in visible product text, title bars and shipping packages. Keep the
+Double Commander upstream attribution, copyright and GPL notices. Internal source
+names, `doublecmd.exe`, settings paths and Windows integration identifiers remain
+compatible unless a deliberate migration is requested. The current app artwork is
+the transparent orange circle/white cursor in `pixmaps/mainicon/cursor`.
+
 ## Git checkpoints for every revision
 
 - Before changing files, inspect `git status` and the existing diff. Preserve

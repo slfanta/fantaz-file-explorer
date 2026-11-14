@@ -166,10 +166,12 @@ end;
 
 procedure TfrmAbout.frmAboutShow(Sender: TObject);
 begin
+  Caption := 'About ' + dcProductName;
+  lblTitle.Caption := dcProductName;
   memInfo.Lines.Text         := cAboutMsg;
   memInfo.CaretPos           := Classes.Point(0, 0);
 
-  lblVersion.Caption         := lblVersion.Caption + #32 + dcVersion;
+  lblVersion.Caption         := 'Version ' + dcVersion;
   lblRevision.Caption        := lblRevision.Caption + #32 + dcRevision;
   lblCommit.Caption          := lblCommit.Caption + #32 + dcCommit;
   lblBuild.Caption           := lblBuild.Caption + #32 + dcBuildDate;

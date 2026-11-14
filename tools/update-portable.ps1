@@ -22,7 +22,7 @@ function Write-UpdateStatus([string]$Status, [string]$Message) {
 try {
     while (@(Get-CimInstance Win32_Process -Filter "Name = 'doublecmd.exe'" |
             Where-Object { $_.ExecutablePath -eq $installedExe }).Count -gt 0) {
-        if (-not $WaitForExit) { throw 'Close the installed Double Commander before applying the update.' }
+        if (-not $WaitForExit) { throw 'Close the installed Fantaz File Explorer before applying the update.' }
         Write-UpdateStatus 'waiting' 'The update will apply after the installed application exits.'
         Start-Sleep -Seconds 2
     }

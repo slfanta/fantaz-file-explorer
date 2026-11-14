@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+  <title>Orange circle and white cursor</title>
+  <circle cx="300" cy="300" r="296" fill="#ff8b0b"/>
+  <path d="M 58 378 L 235 351 Q 245 349 241 363 L 125 487 Q 77 442 58 378 Z" fill="#ffb633"/>
+  <path d="M 158 517 L 263 390 Q 273 378 277 391 L 296 558 Q 222 561 158 517 Z" fill="#ffb633"/>
+  <path d="M 176 102 Q 175 94 184 100 L 412 242 Q 424 250 413 258 L 328 289 L 394 397 Q 400 407 391 413 L 339 443 Q 329 449 323 440 L 261 325 L 201 386 Q 191 394 190 382 Z" fill="#ffffff"/>
+</svg>

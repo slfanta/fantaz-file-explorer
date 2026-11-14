@@ -49,6 +49,7 @@ uses
 
 procedure TfrmStartingSplash.FormCreate(Sender: TObject);
 begin
+  lblTitle.Caption := dcProductName;
   lblVersion.Caption         := lblVersion.Caption + #32 + dcVersion;
   lblRevision.Caption        := lblRevision.Caption + #32 + dcRevision;
   lblCommit.Caption          := lblCommit.Caption + #32 + dcCommit;

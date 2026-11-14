@@ -32,6 +32,7 @@ uses
 {$I dcrevision.inc} // Double Commander revision number
 
 const
+  dcProductName = 'Fantaz File Explorer';
   dcBuildDate  = {$I %DATE%};
   dcLazVersion = laz_version;       // Lazarus version (major.minor.micro)
   fpcVersion   = {$I %FPCVERSION%};   // FPC version (major.minor.micro)
@@ -539,7 +540,7 @@ var
   S: String;
 {$ENDIF}
 begin
-  Result:= Format('Double Commander' + LineEnding +
+  Result:= Format(dcProductName + LineEnding +
                   'Version: %s' + LineEnding +
                   'Revision: %s' + LineEnding +
                   'Commit: %s' + LineEnding +

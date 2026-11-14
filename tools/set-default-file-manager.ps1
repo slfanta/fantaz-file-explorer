@@ -24,7 +24,7 @@ function Add-Setting([string]$Path, [string]$Name, [string]$Value) {
 }
 foreach ($folderClass in @('Directory', 'Drive')) {
     Add-Setting "$folderClass\shell" '' 'DoubleCommander'
-    Add-Setting "$folderClass\shell\DoubleCommander" '' 'Open in Double Commander'
+    Add-Setting "$folderClass\shell\DoubleCommander" '' 'Open in Fantaz File Explorer'
     Add-Setting "$folderClass\shell\DoubleCommander" 'Icon' $exe
     Add-Setting "$folderClass\shell\DoubleCommander\command" '' $folderCommand
     # Explicit ShellExecute("open", path) must use the same application too.
@@ -113,7 +113,7 @@ if ($Action -eq 'Prepare' -or $Action -eq 'Enable') {
         finally { $key.Dispose() }
     }
     $shell = New-Object -ComObject WScript.Shell
-    $shortcutPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'Double Commander.lnk'
+    $shortcutPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'Fantaz File Explorer.lnk'
     if (-not (Test-Path -LiteralPath $shortcutPath)) {
         $shortcut = $shell.CreateShortcut($shortcutPath)
         $shortcut.TargetPath = $exe
@@ -124,7 +124,7 @@ if ($Action -eq 'Prepare' -or $Action -eq 'Enable') {
     }
     Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $stateDir 'set-default-file-manager.ps1') -Force
     Notify-Associations
-    Write-Output "Double Commander now opens folders, drives, and the Win+E launch target: $exe"
+    Write-Output "Fantaz File Explorer now opens folders, drives, and the Win+E launch target: $exe"
 }
 
 if ($Action -eq 'Restore') {
@@ -156,7 +156,7 @@ if ($Action -eq 'Restore') {
     $shortcutRecord = Join-Path $stateDir 'created-shortcut.txt'
     if (Test-Path -LiteralPath $shortcutRecord) {
         $createdShortcut = (Get-Content -LiteralPath $shortcutRecord -Raw -Encoding UTF8).Trim()
-        $expectedShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Double Commander.lnk'
+        $expectedShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Fantaz File Explorer.lnk'
         if ($createdShortcut -eq $expectedShortcut -and (Test-Path -LiteralPath $createdShortcut)) {
             Remove-Item -LiteralPath $createdShortcut
         }

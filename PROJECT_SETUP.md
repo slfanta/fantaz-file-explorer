@@ -459,3 +459,29 @@ renders the actual source rows to `.tools/preview-tests/thispc-layout.bmp` for v
 inspection. The layout matches the requested bar/text structure. Native frame
 cursor and full 64-bit drive checks pass. Desktop testing was stopped with Escape;
 no further UI automation was used after that interruption.
+
+### Fantaz File Explorer product name and icon
+
+This maintained application is named **Fantaz File Explorer** for development and
+shipment. `dcProductName` supplies the application/title-bar/About/splash name;
+Windows version metadata, visible shell action/shortcut names and portable package
+names use the same product identity. Upstream copyright, license and credits are
+retained. Internal executable/unit names, configuration locations and existing
+Windows integration identifiers stay compatible.
+
+The app icon is a scalable trace of the supplied orange circle/white cursor artwork.
+Only the circle is retained; its exterior is transparent and the cursor stays opaque
+white. The screenshot grid is excluded. The SVG and 1024px transparent PNG master
+are in `pixmaps/mainicon/cursor`; the embedded SVGZ, Windows ICO (16, 20, 24, 32, 40,
+48, 64, 128 and 256px), root PNG and Windows tile artwork derive from it.
+
+Validation: DarkWin builds successfully. Resource inspection of the compiled EXE
+verifies its nine embedded ICO sizes, transparent exterior, opaque white cursor,
+new SVG artwork and Fantaz File Explorer Windows version metadata. Light/dark
+background previews were visually inspected.
+
+Portable packages now use `fantaz-file-explorer-<version>-<timestamp>...` filenames.
+`tools/build-portable.ps1 -SkipBuild -BuildProducts <directory>` can package an
+already validated `doublecmd.exe` and matching `doublecmd.zdli` from a separate
+build directory, so a running development copy does not block releasing a new
+portable package. BUILD-INFO records the product and actual EXE SHA256.
