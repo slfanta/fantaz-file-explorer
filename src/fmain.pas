@@ -741,6 +741,7 @@ type
     FBookmarksPane: TBookmarksPane;
     FBookmarksSplitter: TSplitter;
     procedure OpenBookmarkFolder(const Path: String);
+    procedure UpdateBookmarkFolder;
   private
     FMainToolBarDropTarget: TDragDropTargetHelper;
     FMiddleToolBarDropTarget: TDragDropTargetHelper;
@@ -1271,6 +1272,7 @@ begin
   FBookmarksPane.Left := -FBookmarksPane.Width;
   FBookmarksPane.Parent := Self;
   FBookmarksPane.OnOpenFolder := @OpenBookmarkFolder;
+  UpdateBookmarkFolder;
   FBookmarksSplitter := TSplitter.Create(Self);
   FBookmarksSplitter.Parent := Self;
   FBookmarksSplitter.Align := alLeft;
@@ -2745,6 +2747,7 @@ begin
      UpdatePrompt;
   UpdateTreeViewPath;
   UpdateMainTitleBar;
+  UpdateBookmarkFolder;
 end;
 
 procedure TfrmMain.nbPageMouseUp(Sender: TObject; Button: TMouseButton;
@@ -4943,6 +4946,7 @@ begin
 
           UpdateSelectedDrive(ANoteBook);
           UpdatePrompt;
+          UpdateBookmarkFolder;
         end;
         // Update page hint
         ANoteBook.Hint := FileView.CurrentPath;
@@ -5022,6 +5026,16 @@ begin
     actThumbnailsView.Checked:= True;
   if Assigned(onFileViewUpdated) then
     onFileViewUpdated(AFileView);
+end;
+
+procedure TfrmMain.UpdateBookmarkFolder;
+begin
+  if not Assigned(FBookmarksPane) then Exit;
+  if Assigned(FrameLeft) and Assigned(FrameLeft.FileSource) and
+     FrameLeft.FileSource.IsClass(TFileSystemFileSource) then
+    FBookmarksPane.SetCurrentFolder(FrameLeft.CurrentPath)
+  else
+    FBookmarksPane.SetCurrentFolder('');
 end;
 
 procedure TfrmMain.OpenBookmarkFolder(const Path: String);
@@ -5841,6 +5855,7 @@ begin
     MainToolBar.ShowCaptions:= gToolBarShowCaptions;
     MainToolBar.SetButtonSize(gToolBarButtonSize, gToolBarButtonSize);
     LoadToolbar(MainToolBar);
+    if Assigned(FBookmarksPane) then FBookmarksPane.ApplyToolbarStyle;
 
     btnLeftDrive.Visible := gDrivesListButton;
     btnLeftDrive.Flat := gInterfaceFlat;

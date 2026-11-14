@@ -5,7 +5,7 @@ unit uBookmarksPane;
 interface
 
 uses Classes, SysUtils, Controls, ExtCtrls, StdCtrls, Graphics, Menus,
-  uFolderBookmarks;
+  KASToolBar, KASToolItems, uFolderBookmarks;
 
 type
   TBookmarkFolderEvent = procedure(const Path: String) of object;
@@ -16,6 +16,11 @@ type
     FList: TListBox;
     FEmpty: TLabel;
     FPopup: TPopupMenu;
+    FBackgroundPopup: TPopupMenu;
+    FOperations: TKASToolBar;
+    FExportButton: TKASToolButton;
+    FCurrentPath: String;
+    FCurrentIndex, FHoverIndex: Integer;
     FContextIndex, FDragIndex, FInsertionIndex: Integer;
     FMouseStart: TPoint;
     FDragged: Boolean;
@@ -23,6 +28,14 @@ type
     FOnOpenFolder: TBookmarkFolderEvent;
     procedure RefreshItems;
     procedure DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
+    procedure DrawBookmarkIcon(Sender: TObject);
+    procedure ExportBookmarks(Sender: TObject);
+    procedure ImportBookmarks(Sender: TObject);
+    procedure OperationClick(Sender: TObject);
+    function LoadOperationGlyph(Item: TKASToolItem; IconSize: Integer; Background: TColor): TBitmap;
+    procedure ListMouseLeave(Sender: TObject);
+    procedure ListContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
+    procedure RefreshBookmarks(Sender: TObject);
     procedure ListMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure ListMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
     procedure ListMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -39,6 +52,8 @@ type
     procedure AddFolder(const Path: String);
     procedure TogglePane;
     procedure SavePreferences;
+    procedure SetCurrentFolder(const Path: String);
+    procedure ApplyToolbarStyle;
     property OnOpenFolder: TBookmarkFolderEvent read FOnOpenFolder write FOnOpenFolder;
   end;
 
@@ -50,6 +65,9 @@ uses Forms, LCLType, LCLIntf, Math, Dialogs, LazFileUtils, uGlobs,
 constructor TBookmarksPane.Create(AOwner: TComponent; const FileName: String);
 var
   Title: TLabel;
+  Header: TPanel;
+  Icon: TPaintBox;
+  Operation: TKASNormalItem;
   Item: TMenuItem;
 begin
   inherited Create(AOwner);
@@ -62,6 +80,8 @@ begin
   FContextIndex := -1;
   FDragIndex := -1;
   FInsertionIndex := -1;
+  FCurrentIndex := -1;
+  FHoverIndex := -1;
   FStore := TFolderBookmarks.Create(FileName);
   try
     FStore.Load;
@@ -77,12 +97,49 @@ begin
   {$ENDIF}
   Font.Color := gColors.FilePanel^.ForeColor;
 
+  Header := TPanel.Create(Self);
+  Header.Parent := Self;
+  Header.Align := alTop;
+  Header.Height := GetSystemMetrics(SM_CYMENU);
+  if Header.Height <= 0 then Header.Height := MulDiv(20, Screen.PixelsPerInch, 96);
+  Header.BevelOuter := bvNone;
+  Header.Caption := '';
+  Icon := TPaintBox.Create(Self);
+  Icon.Parent := Header;
+  Icon.SetBounds(MulDiv(6, Screen.PixelsPerInch, 96),
+    (Header.Height - MulDiv(16, Screen.PixelsPerInch, 96)) div 2, MulDiv(16, Screen.PixelsPerInch, 96),
+    MulDiv(16, Screen.PixelsPerInch, 96));
+  Icon.OnPaint := @DrawBookmarkIcon;
   Title := TLabel.Create(Self);
-  Title.Parent := Self;
-  Title.Align := alTop;
+  Title.Parent := Header;
+  Title.Left := MulDiv(28, Screen.PixelsPerInch, 96);
   Title.Caption := 'Bookmarks';
-  Title.BorderSpacing.Around := MulDiv(6, Screen.PixelsPerInch, 96);
-  Title.Font.Style := [fsBold];
+  Title.Font.Style := [];
+  Title.Top := (Header.Height - Title.Height) div 2;
+
+  // Reuse the main toolbar's control, theme glyphs and sizing rules.
+  FOperations := TKASToolBar.Create(Self);
+  FOperations.Parent := Self;
+  FOperations.Top := Header.Height;
+  FOperations.Align := alTop;
+  FOperations.AutoSize := True;
+  FOperations.EdgeBorders := [];
+  FOperations.Constraints.MinHeight := MulDiv(20, Screen.PixelsPerInch, 96);
+  FOperations.BorderSpacing.Left := MulDiv(4, Screen.PixelsPerInch, 96);
+  FOperations.ShowHint := True;
+  FOperations.OnLoadButtonGlyph := @LoadOperationGlyph;
+  FOperations.OnToolButtonClick := @OperationClick;
+  ApplyToolbarStyle;
+  Operation := TKASNormalItem.Create;
+  Operation.Icon := 'document-save-as';
+  Operation.Text := 'Export bookmarks';
+  Operation.Hint := 'Export bookmarks: save a Fantaz Bookmarks (*.' + FolderBookmarksExtension + ') file';
+  FExportButton := FOperations.AddButton(Operation);
+  Operation := TKASNormalItem.Create;
+  Operation.Icon := 'document-open';
+  Operation.Text := 'Import bookmarks';
+  Operation.Hint := 'Import bookmarks from a Fantaz Bookmarks file; duplicates are skipped';
+  FOperations.AddButton(Operation);
 
   FList := TListBox.Create(Self);
   FList.Parent := Self;
@@ -97,6 +154,8 @@ begin
   FList.OnDrawItem := @DrawItem;
   FList.OnMouseDown := @ListMouseDown;
   FList.OnMouseMove := @ListMouseMove;
+  FList.OnMouseLeave := @ListMouseLeave;
+  FList.OnContextPopup := @ListContextPopup;
   FList.OnMouseUp := @ListMouseUp;
   FList.OnDragOver := @ListDragOver;
   FList.OnDragDrop := @ListDragDrop;
@@ -106,6 +165,7 @@ begin
 
   FEmpty := TLabel.Create(Self);
   FEmpty.Parent := Self;
+  FEmpty.Top := Header.Height + FOperations.Height;
   FEmpty.Align := alTop;
   FEmpty.WordWrap := True;
   FEmpty.BorderSpacing.Around := MulDiv(6, Screen.PixelsPerInch, 96);
@@ -118,6 +178,15 @@ begin
   Item.Caption := 'Remove from bookmarks';
   Item.OnClick := @RemoveBookmark;
   FPopup.Items.Add(Item);
+  FBackgroundPopup := TPopupMenu.Create(Self);
+  Item := TMenuItem.Create(FBackgroundPopup);
+  Item.Caption := 'Refresh bookmarks';
+  Item.OnClick := @RefreshBookmarks;
+  FBackgroundPopup.Items.Add(Item);
+  PopupMenu := FBackgroundPopup;
+  Header.PopupMenu := FBackgroundPopup;
+  FOperations.PopupMenu := FBackgroundPopup;
+  FEmpty.PopupMenu := FBackgroundPopup;
   FFolderIcon := PixMapManager.GetFolderIcon(MulDiv(16, Screen.PixelsPerInch, 96), Color);
   RefreshItems;
 end;
@@ -147,6 +216,9 @@ begin
     FList.Items.EndUpdate;
   end;
   FList.ItemIndex := -1;
+  FCurrentIndex := FStore.IndexOfPath(FCurrentPath);
+  FHoverIndex := -1;
+  FExportButton.Enabled := FStore.LoadError = '';
   FEmpty.Visible := FStore.Count = 0;
 end;
 
@@ -156,8 +228,22 @@ var
   IconSize, Padding: Integer;
 begin
   FList.Canvas.Brush.Color := Color;
-  FList.Canvas.FillRect(ARect);
   FList.Canvas.Font.Assign(Font);
+  if Index = FCurrentIndex then
+  begin
+    FList.Canvas.Brush.Color := gColors.FilePanel^.CursorColor;
+    FList.Canvas.Font.Color := gColors.FilePanel^.CursorText;
+  end
+  else if Index = FHoverIndex then
+  begin
+    // The same theme blue, softened against the panel for transient hover.
+    FList.Canvas.Brush.Color := RGBToColor(
+      (Red(ColorToRGB(Color)) + Red(ColorToRGB(gColors.FilePanel^.CursorColor))) div 2,
+      (Green(ColorToRGB(Color)) + Green(ColorToRGB(gColors.FilePanel^.CursorColor))) div 2,
+      (Blue(ColorToRGB(Color)) + Blue(ColorToRGB(gColors.FilePanel^.CursorColor))) div 2);
+    FList.Canvas.Font.Color := gColors.FilePanel^.CursorText;
+  end;
+  FList.Canvas.FillRect(ARect);
   IconSize := MulDiv(16, Screen.PixelsPerInch, 96);
   Padding := MulDiv(4, Screen.PixelsPerInch, 96);
   if Assigned(FFolderIcon) then
@@ -177,6 +263,102 @@ begin
   end;
 end;
 
+procedure TBookmarksPane.DrawBookmarkIcon(Sender: TObject);
+var
+  Icon: TPaintBox;
+begin
+  Icon := TPaintBox(Sender);
+  Icon.Canvas.Brush.Color := gColors.FilePanel^.CursorColor;
+  Icon.Canvas.Pen.Color := gColors.FilePanel^.ForeColor;
+  Icon.Canvas.Polygon([Classes.Point(Icon.Width div 4, 1),
+    Classes.Point(Icon.Width * 3 div 4, 1),
+    Classes.Point(Icon.Width * 3 div 4, Icon.Height - 2),
+    Classes.Point(Icon.Width div 2, Icon.Height * 2 div 3),
+    Classes.Point(Icon.Width div 4, Icon.Height - 2)]);
+end;
+
+procedure TBookmarksPane.ApplyToolbarStyle;
+begin
+  FOperations.Flat := gToolBarFlat;
+  FOperations.GlyphSize := gToolBarIconSize;
+  FOperations.ShowCaptions := False;
+  FOperations.SetButtonSize(gToolBarButtonSize, gToolBarButtonSize);
+end;
+
+function TBookmarksPane.LoadOperationGlyph(Item: TKASToolItem; IconSize: Integer; Background: TColor): TBitmap;
+begin
+  Result := PixMapManager.LoadBitmapEnhanced(TKASNormalItem(Item).Icon, IconSize, True, Background, nil);
+end;
+
+procedure TBookmarksPane.OperationClick(Sender: TObject);
+begin
+  if Sender = FExportButton then ExportBookmarks(Sender) else ImportBookmarks(Sender);
+end;
+
+procedure TBookmarksPane.SetCurrentFolder(const Path: String);
+var
+  Index: Integer;
+begin
+  FCurrentPath := Path;
+  Index := FStore.IndexOfPath(Path);
+  if Index = FCurrentIndex then Exit;
+  FCurrentIndex := Index;
+  FList.Invalidate;
+end;
+
+procedure TBookmarksPane.ExportBookmarks(Sender: TObject);
+var
+  Dialog: TSaveDialog;
+begin
+  Dialog := TSaveDialog.Create(Self);
+  try
+    Dialog.Title := 'Export Fantaz Bookmarks';
+    Dialog.DefaultExt := FolderBookmarksExtension;
+    Dialog.Filter := 'Fantaz Bookmarks (*.' + FolderBookmarksExtension + ')|*.' + FolderBookmarksExtension;
+    Dialog.FileName := 'Fantaz Bookmarks.' + FolderBookmarksExtension;
+    Dialog.Options := Dialog.Options + [ofOverwritePrompt, ofPathMustExist];
+    if Dialog.Execute then
+    try
+      FStore.ExportToFile(Dialog.FileName);
+    except
+      on E: Exception do MessageDlg('Export bookmarks', E.Message, mtError, [mbOK], 0);
+    end;
+  finally
+    Dialog.Free;
+  end;
+end;
+
+procedure TBookmarksPane.ImportBookmarks(Sender: TObject);
+var
+  Dialog: TOpenDialog;
+  Added: Integer;
+begin
+  Dialog := TOpenDialog.Create(Self);
+  try
+    Dialog.Title := 'Import Fantaz Bookmarks';
+    Dialog.DefaultExt := FolderBookmarksExtension;
+    Dialog.Filter := 'Fantaz Bookmarks (*.' + FolderBookmarksExtension + ')|*.' + FolderBookmarksExtension;
+    Dialog.Options := Dialog.Options + [ofFileMustExist, ofPathMustExist];
+    if Dialog.Execute then
+    try
+      Added := FStore.ImportFromFile(Dialog.FileName);
+      RefreshItems;
+      MessageDlg('Import bookmarks', Format('%d bookmark(s) added. Existing bookmarks were kept; duplicates were skipped.', [Added]), mtInformation, [mbOK], 0);
+    except
+      on E: Exception do MessageDlg('Import bookmarks', E.Message, mtError, [mbOK], 0);
+    end;
+  finally
+    Dialog.Free;
+  end;
+end;
+
+procedure TBookmarksPane.ListMouseLeave(Sender: TObject);
+begin
+  FHoverIndex := -1;
+  FList.Hint := '';
+  FList.Invalidate;
+end;
+
 procedure TBookmarksPane.ListMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 begin
   FMouseStart := Classes.Point(X, Y);
@@ -189,6 +371,11 @@ var
   Index: Integer;
 begin
   Index := FList.ItemAtPos(Classes.Point(X, Y), True);
+  if FHoverIndex <> Index then
+  begin
+    FHoverIndex := Index;
+    FList.Invalidate;
+  end;
   if (Index >= 0) and (Index < FStore.Count) then FList.Hint := FStore[Index] else FList.Hint := '';
   if (ssLeft in Shift) and (FDragIndex >= 0) and not FDragged and
      ((Abs(X - FMouseStart.X) > 5) or (Abs(Y - FMouseStart.Y) > 5)) then
@@ -201,17 +388,51 @@ end;
 procedure TBookmarksPane.ListMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
 var
   Index: Integer;
-  P: TPoint;
 begin
   Index := FList.ItemAtPos(Classes.Point(X, Y), True);
   if (Index < 0) or (Index >= FStore.Count) then Exit;
-  if Button = mbRight then
+  if (Button = mbLeft) and not FDragged and (Index = FDragIndex) then OpenFolder(Index);
+end;
+
+procedure TBookmarksPane.ListContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
+var
+  Index: Integer;
+  P: TPoint;
+begin
+  if (MousePos.X = -1) and (MousePos.Y = -1) then
+  begin
+    Index := FList.ItemIndex;
+    MousePos := Classes.Point(4, 4);
+    if Index >= 0 then MousePos.Y := FList.ItemRect(Index).Bottom;
+  end
+  else
+    Index := FList.ItemAtPos(MousePos, True);
+  P := FList.ClientToScreen(MousePos);
+  Handled := True;
+  if (Index >= 0) and (Index < FStore.Count) then
   begin
     FContextIndex := Index;
-    P := FList.ClientToScreen(Classes.Point(X, Y));
     FPopup.PopUp(P.X, P.Y);
   end
-  else if (Button = mbLeft) and not FDragged and (Index = FDragIndex) then OpenFolder(Index);
+  else
+    FBackgroundPopup.PopUp(P.X, P.Y);
+end;
+
+procedure TBookmarksPane.RefreshBookmarks(Sender: TObject);
+begin
+  try
+    FStore.Load;
+    FEmpty.Caption := 'Right-click a folder and choose Add to bookmarks.';
+    RefreshItems;
+  except
+    on E: Exception do
+    begin
+      FExportButton.Enabled := False;
+      FEmpty.Caption := 'Bookmarks could not be loaded. The saved list has been preserved.';
+      MessageDlg('Refresh bookmarks', E.Message + LineEnding +
+        'The displayed bookmarks have been kept.', mtError, [mbOK], 0);
+    end;
+  end;
 end;
 
 procedure TBookmarksPane.OpenFolder(Index: Integer);
@@ -244,6 +465,7 @@ procedure TBookmarksPane.ListDragOver(Sender, Source: TObject; X, Y: Integer; St
 begin
   Accept := (Source = FList) and (FDragIndex >= 0);
   if not Accept then Exit;
+  FHoverIndex := -1;
   if State = dsDragLeave then FInsertionIndex := -1 else FInsertionIndex := InsertionAt(Y);
   if Y < FList.ItemHeight then FList.TopIndex := Max(0, FList.TopIndex - 1)
   else if Y > FList.ClientHeight - FList.ItemHeight then
@@ -266,6 +488,7 @@ procedure TBookmarksPane.ListEndDrag(Sender, Target: TObject; X, Y: Integer);
 begin
   FInsertionIndex := -1;
   FDragIndex := -1;
+  FHoverIndex := -1;
   FList.Invalidate;
 end;
 

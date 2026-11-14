@@ -6,6 +6,9 @@ interface
 
 uses Classes, SysUtils;
 
+const
+  FolderBookmarksExtension = 'fbm';
+
 type
   TFolderBookmarks = class
   private
@@ -26,6 +29,9 @@ type
     procedure Remove(Index: Integer);
     procedure Move(SourceIndex, InsertionIndex: Integer);
     procedure SavePreferences(Visible: Boolean; Width: Integer);
+    function IndexOfPath(const Path: String): Integer;
+    procedure ExportToFile(const FileName: String);
+    function ImportFromFile(const FileName: String): Integer;
     property Count: Integer read GetCount;
     property Paths[Index: Integer]: String read GetPath; default;
     property PaneVisible: Boolean read FVisible;
@@ -49,6 +55,52 @@ begin
   {$ELSE}
   Result := A = B;
   {$ENDIF}
+end;
+
+function BookmarkDocument(Paths: TStrings): TJSONObject;
+var
+  Items: TJSONArray;
+  Item: TJSONObject;
+  I: Integer;
+begin
+  Result := TJSONObject.Create;
+  Result.Add('format', 'Fantaz Bookmarks');
+  Result.Add('version', 1);
+  Items := TJSONArray.Create;
+  Result.Add('bookmarks', Items);
+  for I := 0 to Paths.Count - 1 do
+  begin
+    Item := TJSONObject.Create;
+    Item.Add('kind', 'folder');
+    Item.Add('path', Paths[I]);
+    Items.Add(Item);
+  end;
+end;
+
+procedure ReadBookmarkPaths(Root: TJSONObject; Paths: TStrings);
+var
+  Items: TJSONArray;
+  Item: TJSONObject;
+  I, J: Integer;
+  Path: String;
+  Duplicate: Boolean;
+begin
+  if Root.Get('version', 0) <> 1 then raise EConvertError.Create('Unsupported bookmarks version');
+  if not Root.Find('bookmarks', Items) then raise EConvertError.Create('Missing bookmarks list');
+  for I := 0 to Items.Count - 1 do
+  begin
+    if not (Items[I] is TJSONObject) then raise EConvertError.Create('Invalid bookmark');
+    Item := TJSONObject(Items[I]);
+    if Item.Get('kind', '') <> 'folder' then raise EConvertError.Create('Unsupported bookmark kind');
+    Path := Item.Get('path', '');
+    if (Path = '') or (Pos(#0, Path) > 0) or not FilenameIsAbsolute(Path) then
+      raise EConvertError.Create('Invalid bookmark path');
+    Path := NormalizePath(Path);
+    Duplicate := False;
+    for J := 0 to Paths.Count - 1 do
+      if SameFolder(Paths[J], Path) then Duplicate := True;
+    if not Duplicate then Paths.Add(Path);
+  end;
 end;
 
 constructor TFolderBookmarks.Create(const FileName: String);
@@ -80,19 +132,22 @@ var
   Handle: THandle;
   Stream: THandleStream;
   Data: TJSONData;
-  Root, Item: TJSONObject;
-  Items: TJSONArray;
+  Root: TJSONObject;
   NewPaths: TStringList;
-  I, J: Integer;
-  Path, ReadFileName: String;
-  Duplicate: Boolean;
+  ReadFileName: String;
+  NewVisible: Boolean;
+  NewWidth: Integer;
 begin
   FLoadError := '';
   ReadFileName := FFileName;
   if not FileExistsUTF8(ReadFileName) then
   begin
     ReadFileName := FFileName + '.previous';
-    if not FileExistsUTF8(ReadFileName) then Exit;
+    if not FileExistsUTF8(ReadFileName) then
+    begin
+      FPaths.Clear;
+      Exit;
+    end;
   end;
   NewPaths := TStringList.Create;
   try
@@ -105,27 +160,14 @@ begin
         try
           if not (Data is TJSONObject) then raise EConvertError.Create('Invalid bookmarks document');
           Root := TJSONObject(Data);
-          if Root.Get('version', 0) <> 1 then raise EConvertError.Create('Unsupported bookmarks version');
-          if not Root.Find('bookmarks', Items) then raise EConvertError.Create('Missing bookmarks list');
-          for I := 0 to Items.Count - 1 do
-          begin
-            if not (Items[I] is TJSONObject) then raise EConvertError.Create('Invalid bookmark');
-            Item := TJSONObject(Items[I]);
-            if Item.Get('kind', '') <> 'folder' then raise EConvertError.Create('Unsupported bookmark kind');
-            Path := Item.Get('path', '');
-            if (Path = '') or (Pos(#0, Path) > 0) or not FilenameIsAbsolute(Path) then
-              raise EConvertError.Create('Invalid bookmark path');
-            Path := NormalizePath(Path);
-            Duplicate := False;
-            for J := 0 to NewPaths.Count - 1 do
-              if SameFolder(NewPaths[J], Path) then Duplicate := True;
-            if not Duplicate then NewPaths.Add(Path);
-          end;
+          ReadBookmarkPaths(Root, NewPaths);
+          NewVisible := Root.Get('paneVisible', True);
+          NewWidth := Root.Get('paneWidth', 210);
+          if NewWidth < 120 then NewWidth := 120;
+          if NewWidth > 500 then NewWidth := 500;
           FPaths.Assign(NewPaths);
-          FVisible := Root.Get('paneVisible', True);
-          FWidth := Root.Get('paneWidth', 210);
-          if FWidth < 120 then FWidth := 120;
-          if FWidth > 500 then FWidth := 500;
+          FVisible := NewVisible;
+          FWidth := NewWidth;
         finally
           Data.Free;
         end;
@@ -147,28 +189,16 @@ end;
 
 procedure TFolderBookmarks.WriteState(Paths: TStrings);
 var
-  Root, Item: TJSONObject;
-  Items: TJSONArray;
+  Root: TJSONObject;
   Contents, Temporary, Previous: String;
   Stream: THandleStream;
   Handle: THandle;
-  I: Integer;
 begin
   if FLoadError <> '' then raise EWriteError.Create('Bookmarks could not be loaded; the original file is preserved.');
-  Root := TJSONObject.Create;
+  Root := BookmarkDocument(Paths);
   try
-    Root.Add('version', 1);
     Root.Add('paneVisible', FVisible);
     Root.Add('paneWidth', FWidth);
-    Items := TJSONArray.Create;
-    Root.Add('bookmarks', Items);
-    for I := 0 to Paths.Count - 1 do
-    begin
-      Item := TJSONObject.Create;
-      Item.Add('kind', 'folder');
-      Item.Add('path', Paths[I]);
-      Items.Add(Item);
-    end;
     Contents := Root.FormatJSON;
   finally
     Root.Free;
@@ -192,6 +222,84 @@ begin
   begin
     if FileExistsUTF8(Previous) then RenameFileUTF8(Previous, FFileName);
     raise EWriteError.Create('Cannot publish bookmarks');
+  end;
+end;
+
+function TFolderBookmarks.IndexOfPath(const Path: String): Integer;
+var
+  Normalized: String;
+  I: Integer;
+begin
+  Result := -1;
+  if Path = '' then Exit;
+  Normalized := NormalizePath(Path);
+  for I := 0 to Count - 1 do
+    if SameFolder(FPaths[I], Normalized) then Exit(I);
+end;
+
+procedure TFolderBookmarks.ExportToFile(const FileName: String);
+var
+  Root: TJSONObject;
+  Contents: String;
+  Stream: THandleStream;
+  Handle: THandle;
+begin
+  if FLoadError <> '' then raise EWriteError.Create('Bookmarks could not be loaded; export is unavailable.');
+  // Never let an export replace the live store with a preferences-free document.
+  if SameFolder(NormalizePath(FileName), NormalizePath(FFileName)) or
+     SameFolder(NormalizePath(FileName), NormalizePath(FFileName + '.previous')) then
+    raise EWriteError.Create('Choose a separate file for the bookmark export.');
+  Root := BookmarkDocument(FPaths);
+  try
+    Contents := Root.FormatJSON;
+  finally
+    Root.Free;
+  end;
+  Handle := FileCreateUTF8(FileName);
+  if Handle = THandle(-1) then raise EWriteError.Create('Cannot create bookmark export');
+  Stream := THandleStream.Create(Handle);
+  try
+    Stream.WriteBuffer(Contents[1], Length(Contents));
+  finally
+    Stream.Free;
+    FileClose(Handle);
+  end;
+end;
+
+function TFolderBookmarks.ImportFromFile(const FileName: String): Integer;
+var
+  Data: TJSONData;
+  Stream: THandleStream;
+  Handle: THandle;
+  NewPaths: TStringList;
+begin
+  Result := 0;
+  Handle := FileOpenUTF8(FileName, fmOpenRead or fmShareDenyWrite);
+  if Handle = THandle(-1) then raise EFOpenError.Create('Cannot read bookmark import');
+  Stream := THandleStream.Create(Handle);
+  try
+    Data := GetJSON(Stream);
+    try
+      if not (Data is TJSONObject) then raise EConvertError.Create('Invalid Fantaz Bookmarks file');
+      if TJSONObject(Data).Get('format', '') <> 'Fantaz Bookmarks' then
+        raise EConvertError.Create('This is not a Fantaz Bookmarks file.');
+      NewPaths := TStringList.Create;
+      try
+        NewPaths.Assign(FPaths);
+        // Validate the entire import before publishing any changes. Missing
+        // folders are retained so exports can be moved between computers.
+        ReadBookmarkPaths(TJSONObject(Data), NewPaths);
+        Result := NewPaths.Count - Count;
+        if Result > 0 then Commit(NewPaths);
+      finally
+        NewPaths.Free;
+      end;
+    finally
+      Data.Free;
+    end;
+  finally
+    Stream.Free;
+    FileClose(Handle);
   end;
 end;
 

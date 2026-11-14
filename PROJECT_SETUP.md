@@ -247,6 +247,40 @@ The process remained responsive and did not load `YunShellExtV164.dll`. The test
 instance exited normally. No other project's files or shell-handler registrations
 were changed. Upstream compiler warnings remain.
 
+### Bookmark feedback and Fantaz Bookmarks files
+
+The bookmark matching the exact folder open in the left pane has the file-pane
+theme's solid blue highlight. Hover uses the same blue blended with the panel
+background, and clears when the pointer leaves. Normal navigation and switching
+left-pane tabs update the current-folder marker; right-pane navigation does not
+change its destination. Bookmarks remain navigation links rather than an
+independent set of file-operation selections.
+
+The regular-weight Bookmarks header includes a bookmark icon and uses the main
+menu bar's height, with icon and text centered. Its operations row
+uses the same `TKASToolBar`, theme icons, button size and icon size as the main
+toolbar. Export and Import are icon buttons with tooltips. Export saves an ordered
+UTF-8 JSON document as **Fantaz Bookmarks (`*.fbm`)**. Search for `*.fbm` to find
+these saved lists. Import validates the format/version and every path before
+appending new folders in export order; existing order and pane preferences are
+retained, duplicates are skipped, and unavailable paths remain bookmarked.
+Malformed or unsupported imports leave the existing saved list unchanged.
+
+Right-click empty space in the bookmark pane for **Refresh bookmarks** to reread
+the saved list. A failed refresh keeps the displayed list and reports the error;
+refreshing after the file is repaired recovers normally. Folder-row right-clicks
+continue to offer Remove from bookmarks.
+
+Validation: the extended storage tests cover normalized current-folder matching,
+export/import, Unicode and unavailable paths, ordered merging, duplicate imports,
+invalid-import preservation, external-file refresh and recovery. The Windows x64
+DarkWin build passes with upstream warnings. Visual checks confirmed the header,
+current-folder and hover blue states, and updates after bookmark clicks and normal
+folder navigation in an isolated test configuration.
+The revised toolbar icons were visually checked. A topmost external video window
+prevented the last interactive check of the empty-space refresh menu and the
+final shortened header; refresh behavior is covered by the storage tests.
+
 Follow `AGENTS.md`: each completed revision gets a new descriptive commit and a
 new increasing `checkpoint/NNNN-short-description` tag. To inspect checkpoints:
 
