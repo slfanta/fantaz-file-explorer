@@ -327,6 +327,27 @@ directory containing its manifest and individual registry exports using
 `%LOCALAPPDATA%\DoubleCommanderIntegration`. No downloader project files were
 modified, and no Double Commander application rebuild was needed for this cleanup.
 
+### Custom bookmark names
+
+Right-click a bookmark and choose **Rename bookmark...** to give the saved link a
+custom display name. The dialog starts with its current name. Only the label is
+saved; the target path and the actual folder and its contents are unchanged.
+The path remains available in the hover tooltip, and current-folder highlighting
+continues to match the target path.
+
+Names are saved as an optional `name` field in `bookmarks.json` and `.fbm` exports.
+Existing unlabeled documents remain compatible and show the folder basename.
+Reordering carries each label with its path. Import preserves labels on new
+bookmarks and keeps local labels when duplicate paths are skipped. Blank and
+multiline names are rejected, and failed writes preserve the previous label.
+
+Validation: extended storage tests passed for two folders both named `shared`,
+Unicode labels, unchanged paths and directory contents, reorder/remove/add,
+restart, export/import and duplicate imports, old documents and failed writes.
+The Windows x64 DarkWin build passed with upstream warnings. The user tested
+the context menu and successfully named the two isolated bookmarks `shared_one`
+and `shared_two`; their original target directories were verified unchanged.
+
 Follow `AGENTS.md`: each completed revision gets a new descriptive commit and a
 new increasing `checkpoint/NNNN-short-description` tag. To inspect checkpoints:
 

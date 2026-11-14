@@ -9,6 +9,84 @@ begin
   if not Condition then raise Exception.Create(Message);
 end;
 
+procedure CheckBookmarkLabels(const Root: String);
+var
+  Store, Reloaded, Imported: TFolderBookmarks;
+  A, B, OriginalPath, LabelText, FileName, ExportFile: String;
+  Marker: TStringList;
+  Raised: Boolean;
+begin
+  A := Root + '/rename/one/shared';
+  B := Root + '/rename/two/shared';
+  Check(ForceDirectoriesUTF8(A) and ForceDirectoriesUTF8(B), 'Create same-named folders');
+  LabelText := 'Shared - work / ' + #$E6#$B8#$AC#$E8#$A9#$A6;
+  FileName := Root + '/labels.json';
+  ExportFile := Root + '/labels.' + FolderBookmarksExtension;
+  Store := TFolderBookmarks.Create(FileName);
+  Marker := TStringList.Create;
+  try
+    Marker.Text := 'Keep the actual folder and its contents';
+    Marker.SaveToFile(A + '/original.txt');
+    Store.Add(A);
+    Store.Add(B);
+    Check((Store.DisplayNames[0] = 'shared') and (Store.DisplayNames[1] = 'shared'), 'Default names use the folder basename');
+    OriginalPath := Store[0];
+    Store.Rename(0, '  ' + LabelText + '  ');
+    Check((Store.Count = 2) and (Store[0] = OriginalPath) and (Store.DisplayNames[0] = LabelText), 'Rename trims the label and keeps the target path');
+    Check((Store.DisplayNames[1] = 'shared') and DirectoryExistsUTF8(B), 'Same-named folders remain independent');
+    Check(DirectoryExistsUTF8(A) and FileExistsUTF8(A + '/original.txt'), 'Renaming a bookmark preserves the actual directory and its contents');
+    Store.Move(0, 2);
+    Check((Store[1] = OriginalPath) and (Store.DisplayNames[1] = LabelText), 'Reordering moves the label with its path');
+    Store.Remove(0);
+    Store.Add(B);
+    Check((Store.DisplayNames[0] = LabelText) and (Store.DisplayNames[1] = 'shared'), 'Remove and add keep labels aligned');
+    Reloaded := TFolderBookmarks.Create(FileName);
+    try
+      Reloaded.Load;
+      Check((Reloaded[0] = OriginalPath) and (Reloaded.DisplayNames[0] = LabelText) and
+        (Reloaded.DisplayNames[1] = 'shared'), 'Custom Unicode labels survive restart');
+    finally
+      Reloaded.Free;
+    end;
+    Store.ExportToFile(ExportFile);
+    Imported := TFolderBookmarks.Create(Root + '/labels-imported.json');
+    try
+      Check(Imported.ImportFromFile(ExportFile) = 2, 'Import labeled bookmarks');
+      Check((Imported.DisplayNames[0] = LabelText) and (Imported[0] = OriginalPath), 'Export/import preserves labels and destinations');
+      Imported.Rename(0, 'My local hint');
+      Check((Imported.ImportFromFile(ExportFile) = 0) and (Imported.DisplayNames[0] = 'My local hint'), 'Duplicate imports retain existing custom labels');
+    finally
+      Imported.Free;
+    end;
+    Raised := False;
+    try Store.Rename(0, '  '); except on E: Exception do Raised := True; end;
+    Check(Raised and (Store.DisplayNames[0] = LabelText), 'Blank names are rejected without changing the label');
+    Raised := False;
+    try Store.Rename(0, 'two' + #10 + 'lines'); except on E: Exception do Raised := True; end;
+    Check(Raised and (Store.DisplayNames[0] = LabelText), 'Multiline names are rejected');
+    // An old document has no optional name field and still loads normally.
+    Marker.Text := '{"version":1,"bookmarks":[{"kind":"folder","path":"' +
+      StringReplace(OriginalPath, '\', '\\', [rfReplaceAll]) + '"}]}';
+    Marker.SaveToFile(Root + '/old-labels.json');
+    Reloaded := TFolderBookmarks.Create(Root + '/old-labels.json');
+    try
+      Reloaded.Load;
+      Check((Reloaded.Count = 1) and (Reloaded.DisplayNames[0] = 'shared'), 'Existing unlabeled documents remain compatible');
+      Marker.Text := '{invalid json';
+      Marker.SaveToFile(Root + '/old-labels.json');
+      try Reloaded.Load; except on E: Exception do ; end;
+      Raised := False;
+      try Reloaded.Rename(0, 'Must not replace damaged file'); except on E: Exception do Raised := True; end;
+      Check(Raised and (Reloaded.DisplayNames[0] = 'shared'), 'Failed writes preserve the previous displayed name');
+    finally
+      Reloaded.Free;
+    end;
+  finally
+    Marker.Free;
+    Store.Free;
+  end;
+end;
+
 var
   Store, Reloaded, Imported: TFolderBookmarks;
   Root, A, B, C, FileName, Saved, Corrupt, ExportFile, ImportFile, BeforeImport: String;
@@ -168,5 +246,6 @@ begin
   finally
     Store.Free;
   end;
+  CheckBookmarkLabels(Root);
   WriteLn('Bookmark persistence, path matching, export/import, merge order, Unicode, duplicate prevention, invalid-import preservation, insertion-order moves, missing-path and corruption checks passed.');
 end.

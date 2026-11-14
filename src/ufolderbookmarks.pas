@@ -14,12 +14,14 @@ type
   private
     FFileName: String;
     FPaths: TStringList;
+    FLabels: TStringList;
     FLoadError: String;
     FVisible: Boolean;
     FWidth: Integer;
-    procedure WriteState(Paths: TStrings);
-    procedure Commit(Paths: TStrings);
+    procedure WriteState(Paths, Labels: TStrings);
+    procedure Commit(Paths, Labels: TStrings);
     function GetPath(Index: Integer): String;
+    function GetDisplayName(Index: Integer): String;
     function GetCount: Integer;
   public
     constructor Create(const FileName: String);
@@ -28,12 +30,14 @@ type
     function Add(const Path: String): Boolean;
     procedure Remove(Index: Integer);
     procedure Move(SourceIndex, InsertionIndex: Integer);
+    procedure Rename(Index: Integer; const Name: String);
     procedure SavePreferences(Visible: Boolean; Width: Integer);
     function IndexOfPath(const Path: String): Integer;
     procedure ExportToFile(const FileName: String);
     function ImportFromFile(const FileName: String): Integer;
     property Count: Integer read GetCount;
     property Paths[Index: Integer]: String read GetPath; default;
+    property DisplayNames[Index: Integer]: String read GetDisplayName;
     property PaneVisible: Boolean read FVisible;
     property PaneWidth: Integer read FWidth;
     property LoadError: String read FLoadError;
@@ -57,7 +61,7 @@ begin
   {$ENDIF}
 end;
 
-function BookmarkDocument(Paths: TStrings): TJSONObject;
+function BookmarkDocument(Paths, Labels: TStrings): TJSONObject;
 var
   Items: TJSONArray;
   Item: TJSONObject;
@@ -73,16 +77,23 @@ begin
     Item := TJSONObject.Create;
     Item.Add('kind', 'folder');
     Item.Add('path', Paths[I]);
+    if Labels[I] <> '' then Item.Add('name', Labels[I]);
     Items.Add(Item);
   end;
 end;
 
-procedure ReadBookmarkPaths(Root: TJSONObject; Paths: TStrings);
+procedure ValidateBookmarkName(const Name: String);
+begin
+  if (Pos(#0, Name) > 0) or (Pos(#10, Name) > 0) or (Pos(#13, Name) > 0) then
+    raise EConvertError.Create('Bookmark names must be a single line of text.');
+end;
+
+procedure ReadBookmarkPaths(Root: TJSONObject; Paths, Labels: TStrings);
 var
   Items: TJSONArray;
   Item: TJSONObject;
   I, J: Integer;
-  Path: String;
+  Path, Name: String;
   Duplicate: Boolean;
 begin
   if Root.Get('version', 0) <> 1 then raise EConvertError.Create('Unsupported bookmarks version');
@@ -96,10 +107,16 @@ begin
     if (Path = '') or (Pos(#0, Path) > 0) or not FilenameIsAbsolute(Path) then
       raise EConvertError.Create('Invalid bookmark path');
     Path := NormalizePath(Path);
+    Name := Trim(Item.Get('name', ''));
+    ValidateBookmarkName(Name);
     Duplicate := False;
     for J := 0 to Paths.Count - 1 do
       if SameFolder(Paths[J], Path) then Duplicate := True;
-    if not Duplicate then Paths.Add(Path);
+    if not Duplicate then
+    begin
+      Paths.Add(Path);
+      Labels.Add(Name);
+    end;
   end;
 end;
 
@@ -107,6 +124,7 @@ constructor TFolderBookmarks.Create(const FileName: String);
 begin
   FFileName := FileName;
   FPaths := TStringList.Create;
+  FLabels := TStringList.Create;
   FVisible := True;
   FWidth := 210;
 end;
@@ -114,6 +132,7 @@ end;
 destructor TFolderBookmarks.Destroy;
 begin
   FPaths.Free;
+  FLabels.Free;
   inherited Destroy;
 end;
 
@@ -127,13 +146,20 @@ begin
   Result := FPaths[Index];
 end;
 
+function TFolderBookmarks.GetDisplayName(Index: Integer): String;
+begin
+  Result := FLabels[Index];
+  if Result = '' then Result := ExtractFileName(ExcludeTrailingPathDelimiter(FPaths[Index]));
+  if Result = '' then Result := FPaths[Index];
+end;
+
 procedure TFolderBookmarks.Load;
 var
   Handle: THandle;
   Stream: THandleStream;
   Data: TJSONData;
   Root: TJSONObject;
-  NewPaths: TStringList;
+  NewPaths, NewLabels: TStringList;
   ReadFileName: String;
   NewVisible: Boolean;
   NewWidth: Integer;
@@ -146,10 +172,12 @@ begin
     if not FileExistsUTF8(ReadFileName) then
     begin
       FPaths.Clear;
+      FLabels.Clear;
       Exit;
     end;
   end;
   NewPaths := TStringList.Create;
+  NewLabels := TStringList.Create;
   try
     try
       Handle := FileOpenUTF8(ReadFileName, fmOpenRead or fmShareDenyWrite);
@@ -160,12 +188,13 @@ begin
         try
           if not (Data is TJSONObject) then raise EConvertError.Create('Invalid bookmarks document');
           Root := TJSONObject(Data);
-          ReadBookmarkPaths(Root, NewPaths);
+          ReadBookmarkPaths(Root, NewPaths, NewLabels);
           NewVisible := Root.Get('paneVisible', True);
           NewWidth := Root.Get('paneWidth', 210);
           if NewWidth < 120 then NewWidth := 120;
           if NewWidth > 500 then NewWidth := 500;
           FPaths.Assign(NewPaths);
+          FLabels.Assign(NewLabels);
           FVisible := NewVisible;
           FWidth := NewWidth;
         finally
@@ -184,10 +213,11 @@ begin
     end;
   finally
     NewPaths.Free;
+    NewLabels.Free;
   end;
 end;
 
-procedure TFolderBookmarks.WriteState(Paths: TStrings);
+procedure TFolderBookmarks.WriteState(Paths, Labels: TStrings);
 var
   Root: TJSONObject;
   Contents, Temporary, Previous: String;
@@ -195,7 +225,7 @@ var
   Handle: THandle;
 begin
   if FLoadError <> '' then raise EWriteError.Create('Bookmarks could not be loaded; the original file is preserved.');
-  Root := BookmarkDocument(Paths);
+  Root := BookmarkDocument(Paths, Labels);
   try
     Root.Add('paneVisible', FVisible);
     Root.Add('paneWidth', FWidth);
@@ -249,7 +279,7 @@ begin
   if SameFolder(NormalizePath(FileName), NormalizePath(FFileName)) or
      SameFolder(NormalizePath(FileName), NormalizePath(FFileName + '.previous')) then
     raise EWriteError.Create('Choose a separate file for the bookmark export.');
-  Root := BookmarkDocument(FPaths);
+  Root := BookmarkDocument(FPaths, FLabels);
   try
     Contents := Root.FormatJSON;
   finally
@@ -271,7 +301,7 @@ var
   Data: TJSONData;
   Stream: THandleStream;
   Handle: THandle;
-  NewPaths: TStringList;
+  NewPaths, NewLabels: TStringList;
 begin
   Result := 0;
   Handle := FileOpenUTF8(FileName, fmOpenRead or fmShareDenyWrite);
@@ -284,15 +314,18 @@ begin
       if TJSONObject(Data).Get('format', '') <> 'Fantaz Bookmarks' then
         raise EConvertError.Create('This is not a Fantaz Bookmarks file.');
       NewPaths := TStringList.Create;
+      NewLabels := TStringList.Create;
       try
         NewPaths.Assign(FPaths);
+        NewLabels.Assign(FLabels);
         // Validate the entire import before publishing any changes. Missing
         // folders are retained so exports can be moved between computers.
-        ReadBookmarkPaths(TJSONObject(Data), NewPaths);
+        ReadBookmarkPaths(TJSONObject(Data), NewPaths, NewLabels);
         Result := NewPaths.Count - Count;
-        if Result > 0 then Commit(NewPaths);
+        if Result > 0 then Commit(NewPaths, NewLabels);
       finally
         NewPaths.Free;
+        NewLabels.Free;
       end;
     finally
       Data.Free;
@@ -303,15 +336,16 @@ begin
   end;
 end;
 
-procedure TFolderBookmarks.Commit(Paths: TStrings);
+procedure TFolderBookmarks.Commit(Paths, Labels: TStrings);
 begin
-  WriteState(Paths);
-  FPaths.Assign(Paths);
+  WriteState(Paths, Labels);
+  if Paths <> FPaths then FPaths.Assign(Paths);
+  if Labels <> FLabels then FLabels.Assign(Labels);
 end;
 
 function TFolderBookmarks.Add(const Path: String): Boolean;
 var
-  NewPaths: TStringList;
+  NewPaths, NewLabels: TStringList;
   Normalized: String;
   I: Integer;
 begin
@@ -320,45 +354,78 @@ begin
   Normalized := NormalizePath(Path);
   for I := 0 to Count - 1 do if SameFolder(FPaths[I], Normalized) then Exit;
   NewPaths := TStringList.Create;
+  NewLabels := TStringList.Create;
   try
     NewPaths.Assign(FPaths);
+    NewLabels.Assign(FLabels);
     NewPaths.Add(Normalized);
-    Commit(NewPaths);
+    NewLabels.Add('');
+    Commit(NewPaths, NewLabels);
     Result := True;
   finally
     NewPaths.Free;
+    NewLabels.Free;
   end;
 end;
 
 procedure TFolderBookmarks.Remove(Index: Integer);
 var
-  NewPaths: TStringList;
+  NewPaths, NewLabels: TStringList;
 begin
   if (Index < 0) or (Index >= Count) then Exit;
   NewPaths := TStringList.Create;
+  NewLabels := TStringList.Create;
   try
     NewPaths.Assign(FPaths);
+    NewLabels.Assign(FLabels);
     NewPaths.Delete(Index);
-    Commit(NewPaths);
+    NewLabels.Delete(Index);
+    Commit(NewPaths, NewLabels);
   finally
     NewPaths.Free;
+    NewLabels.Free;
   end;
 end;
 
 procedure TFolderBookmarks.Move(SourceIndex, InsertionIndex: Integer);
 var
-  NewPaths: TStringList;
+  NewPaths, NewLabels: TStringList;
 begin
   if (SourceIndex < 0) or (SourceIndex >= Count) or (InsertionIndex < 0) or (InsertionIndex > Count) then Exit;
   if InsertionIndex > SourceIndex then Dec(InsertionIndex);
   if SourceIndex = InsertionIndex then Exit;
   NewPaths := TStringList.Create;
+  NewLabels := TStringList.Create;
   try
     NewPaths.Assign(FPaths);
+    NewLabels.Assign(FLabels);
     NewPaths.Move(SourceIndex, InsertionIndex);
-    Commit(NewPaths);
+    NewLabels.Move(SourceIndex, InsertionIndex);
+    Commit(NewPaths, NewLabels);
   finally
     NewPaths.Free;
+    NewLabels.Free;
+  end;
+end;
+
+procedure TFolderBookmarks.Rename(Index: Integer; const Name: String);
+var
+  NewLabels: TStringList;
+  NewName: String;
+begin
+  if (Index < 0) or (Index >= Count) then Exit;
+  NewName := Trim(Name);
+  if NewName = '' then raise EConvertError.Create('Enter a name for the bookmark.');
+  ValidateBookmarkName(NewName);
+  if NewName = FLabels[Index] then Exit;
+  NewLabels := TStringList.Create;
+  try
+    NewLabels.Assign(FLabels);
+    NewLabels[Index] := NewName;
+    // The stored path and the directory on disk are never renamed.
+    Commit(FPaths, NewLabels);
+  finally
+    NewLabels.Free;
   end;
 end;
 
@@ -372,7 +439,7 @@ begin
   FVisible := Visible;
   FWidth := Width;
   try
-    WriteState(FPaths);
+    WriteState(FPaths, FLabels);
   except
     FVisible := OldVisible;
     FWidth := OldWidth;

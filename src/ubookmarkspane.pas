@@ -46,6 +46,7 @@ type
     procedure ListDragDrop(Sender, Source: TObject; X, Y: Integer);
     procedure ListEndDrag(Sender, Target: TObject; X, Y: Integer);
     procedure RemoveBookmark(Sender: TObject);
+    procedure RenameBookmark(Sender: TObject);
     procedure ListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     function InsertionAt(Y: Integer): Integer;
     procedure OpenFolder(Index: Integer);
@@ -182,6 +183,10 @@ begin
 
   FPopup := TPopupMenu.Create(Self);
   Item := TMenuItem.Create(FPopup);
+  Item.Caption := 'Rename bookmark...';
+  Item.OnClick := @RenameBookmark;
+  FPopup.Items.Add(Item);
+  Item := TMenuItem.Create(FPopup);
   Item.Caption := 'Remove from bookmarks';
   Item.OnClick := @RemoveBookmark;
   FPopup.Items.Add(Item);
@@ -208,16 +213,13 @@ end;
 procedure TBookmarksPane.RefreshItems;
 var
   I: Integer;
-  DisplayName: String;
 begin
   FList.Items.BeginUpdate;
   try
     FList.Clear;
     for I := 0 to FStore.Count - 1 do
     begin
-      DisplayName := ExtractFileName(ExcludeTrailingPathDelimiter(FStore[I]));
-      if DisplayName = '' then DisplayName := FStore[I];
-      FList.Items.Add(DisplayName);
+      FList.Items.Add(FStore.DisplayNames[I]);
     end;
   finally
     FList.Items.EndUpdate;
@@ -512,6 +514,24 @@ begin
   FDragIndex := -1;
   FHoverIndex := -1;
   FList.Invalidate;
+end;
+
+procedure TBookmarksPane.RenameBookmark(Sender: TObject);
+var
+  BookmarkName: String;
+  TopIndex: Integer;
+begin
+  if (FContextIndex < 0) or (FContextIndex >= FStore.Count) then Exit;
+  BookmarkName := FStore.DisplayNames[FContextIndex];
+  if not InputQuery('Rename bookmark', 'Bookmark name (the folder stays unchanged):', BookmarkName) then Exit;
+  try
+    TopIndex := FList.TopIndex;
+    FStore.Rename(FContextIndex, BookmarkName);
+    RefreshItems;
+    FList.TopIndex := TopIndex;
+  except
+    on E: Exception do MessageDlg('Rename bookmark', E.Message, mtError, [mbOK], 0);
+  end;
 end;
 
 procedure TBookmarksPane.RemoveBookmark(Sender: TObject);
