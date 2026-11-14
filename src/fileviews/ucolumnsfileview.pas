@@ -1058,6 +1058,9 @@ begin
     with TColumnsFileView(FileView) do
     begin
       FColumnsSortDirections := Self.FColumnsSortDirections;
+      // Cloned files already carry properties for this exact column layout.
+      // Preserve its signature so the first update does not discard them.
+      FColumnsFunctions := Self.FColumnsFunctions;
 
       ActiveColm := Self.ActiveColm;
       FDetailsFontSize := Self.FDetailsFontSize;

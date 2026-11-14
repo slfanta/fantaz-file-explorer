@@ -150,6 +150,15 @@ begin
           Preview.Canvas.Brush.Color := RGBToColor(35, 35, 35);
           Preview.Canvas.Font.Color := clWhite;
           Source.GetUIHandler.draw(Params);
+          if I = 0 then
+          begin
+            // During column changes properties can be temporarily absent.
+            Params.displayFile.FSFile.ClearVariantProperties;
+            Source.GetUIHandler.draw(Params);
+            Params.displayFile.Free;
+            Params.displayFile := TDisplayFile.Create(Files[I].Clone);
+            Source.GetUIHandler.draw(Params);
+          end;
         finally Params.displayFile.Free; end;
       end;
       Preview.SaveToFile(ExtractFilePath(ParamStr(0)) + 'thispc-layout.bmp');

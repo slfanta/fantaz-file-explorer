@@ -514,3 +514,38 @@ remain responsive and create no exception log. The fresh-settings launch include
 the normal splash path. Desktop UI inspection could not run because the computer-
 use helper's native pipe was unavailable; these startup checks used application
 logs/process state and the real Lazarus icon decoder, without claiming visual QA.
+
+### This PC navigation and divider performance
+
+Profiling a complete application with 80 restored tabs identified two layout
+costs. Entering a non-executable file source hid both auto-sized command-bar
+children; leaving it showed them again. Collapsing/rebuilding this row spent
+roughly 0.6?1.9 seconds on the UI thread in the measured runs. Drive listing and
+capacity/volume queries took under a millisecond on the available drives.
+
+The command bar now keeps its geometry and displays the virtual path while its
+entry is disabled for sources that cannot execute commands. Related label/entry
+changes are batched. File-pane resize also resized the native windows and grids
+of every hidden tab. On Windows, inactive tab pages now retain their viewport;
+the existing page visibility hook aligns a selected page to the notebook before
+activation, including programmatic selection, cloning and removal. This uses the
+existing file-view/notebook architecture and keeps the source-owned drive renderer.
+
+The full-app regression measured This PC navigation around 47?93 ms, drive
+navigation around 78?109 ms, and bookmark/preview divider updates around 46?78 ms
+with 80 tabs. These are local measurements, not universal time guarantees. The
+renderer already uses native canvas drawing and a cached glyph; no new background
+refresh service or permanent view hierarchy was needed to remove the measured UI
+blocking. Column-view clones now retain their column-function signature so cloned
+source metadata is not cleared on the first update. Drive drawing also tolerates
+metadata temporarily missing during a column change.
+
+Run `tools/test-thispc-performance.ps1` with a portable directory and optionally
+`-ReferenceSettings <settings-directory>`. It compiles the actual application with
+a test runner, copies resources into `.tools`, creates an isolated 80-tab fixture,
+and checks drive-root Up, both sidebar splitters, stable command-bar height,
+inactive viewports, tab activation and clone/remove behavior. It rejects exception
+logs, missing completion markers, blocked navigation and divider releases. The
+application and original user settings are not modified by the test. The regular
+This PC integration test covers rendering with missing metadata as well as drive
+navigation contracts, ordering, 64-bit figures and native resize cursors.

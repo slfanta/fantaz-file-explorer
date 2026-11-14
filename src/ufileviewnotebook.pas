@@ -82,6 +82,7 @@ type
     procedure DoActivate;
 
   protected
+    procedure VisibleChanged; override;
     procedure PaintWindow(DC: HDC); override;
 {$IF DEFINED(LCLWIN32)}
     procedure RealSetText(const AValue: TCaption); override;
@@ -231,6 +232,11 @@ begin
   FLockState := tlsNormal;
   FBackupViewClass := TColumnsFileView;
   inherited Create(TheOwner);
+  {$IFDEF LCLWIN32}
+  // Only the active page follows notebook size. Inactive pages keep their
+  // existing viewport until selected, avoiding native resizes of hidden grids.
+  Align := alNone;
+  {$ENDIF}
 end;
 
 {$IF DEFINED(LCLWIN32)}
@@ -422,6 +428,16 @@ procedure TFileViewPage.DoActivate;
 begin
   if Assigned(FOnActivate) then
     FOnActivate(Self);
+end;
+
+procedure TFileViewPage.VisibleChanged;
+begin
+  {$IFDEF LCLWIN32}
+  // Visibility changes also cover programmatic PageIndex changes, for which
+  // the notebook's OnChange event is optional. Size the page before activation.
+  if Visible then Align := alClient else Align := alNone;
+  {$ENDIF}
+  inherited VisibleChanged;
 end;
 
 // -- TFileViewNotebook -------------------------------------------------------
@@ -842,7 +858,7 @@ end;
 procedure TFileViewNotebook.DoChange;
 begin
   inherited DoChange;
-  ActivePage.DoActivate;
+  if Assigned(ActivePage) then ActivePage.DoActivate;
 {$IF DEFINED(LCLWIN32)}
   if (Win32MajorVersion >= 10)
   {$IF DEFINED(DARKWIN)} and (not g_darkModeEnabled){$ENDIF} then

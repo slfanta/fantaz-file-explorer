@@ -7068,7 +7068,7 @@ begin
       pnlCommand.Show;
       pnlCmdLine.Show;
     end;
-    if AFocus then edtCommand.SetFocus;
+    if AFocus and edtCommand.Enabled then edtCommand.SetFocus;
   end;
 end;
 
@@ -7429,38 +7429,34 @@ procedure TfrmMain.UpdatePrompt;
 var
   st: String;
   Properties: TFileSourceProperties;
+  CanExecute: Boolean;
 begin
-  if (fsoExecute in ActiveFrame.FileSource.GetOperationsTypes) then
-  begin
+  CanExecute := fsoExecute in ActiveFrame.FileSource.GetOperationsTypes;
+  // Keep the command bar's geometry stable across local and virtual sources.
+  // Hiding both AutoSize children collapses the bar and relayouts every tab;
+  // a disabled command entry conveys that this source cannot execute commands.
+  DisableAutoSizing;
+  try
     with lblCommandPath do
     begin
       Visible := True;
       st := ExcludeTrailingBackslash(ActiveFrame.CurrentRealPath);
       Hint := st;
-
       Caption := MinimizeFilePath(Format(fmtCommandPath, [st]),
               Canvas, pnlCommand.Width div 3);
     end;
-
-    // Change path in terminal
-    if (fspDirectAccess in ActiveFrame.FileSource.GetProperties) then
-      begin
-        if gTermWindow and Assigned(Cons) then
-          Cons.SetCurrentDir(ActiveFrame.CurrentRealPath);
-      end;
-
     edtCommand.Visible := True;
-  end
-  else
-  begin
-    lblCommandPath.Visible := False;
-    edtCommand.Visible := False;
+    edtCommand.Enabled := CanExecute;
+  finally
+    EnableAutoSizing;
   end;
-  // Change program current path
   Properties := ActiveFrame.FileSource.GetProperties;
-  if (fspDirectAccess in Properties) and not (fspLinksToLocalFiles in Properties) then
+  if fspDirectAccess in Properties then
   begin
-    mbSetCurrentDir(ActiveFrame.CurrentRealPath);
+    if CanExecute and gTermWindow and Assigned(Cons) then
+      Cons.SetCurrentDir(ActiveFrame.CurrentRealPath);
+    if not (fspLinksToLocalFiles in Properties) then
+      mbSetCurrentDir(ActiveFrame.CurrentRealPath);
   end;
 end;
 

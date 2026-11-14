@@ -343,9 +343,10 @@ begin
     Bar := Rect(NameLeft, Params.drawingRect.Top + TextHeight + Padding,
       DetailLeft - Gap, Params.drawingRect.Top + TextHeight + Padding + MulDiv(9, PPI, 96));
     Detail := 'Space unavailable';
-    if AFile.SizeProperty.IsValid and (AFile.Size > 0) then
+    FreeProperty := TFileVariantProperty(AFile.Properties[TFilePropertyType(Ord(fpVariant) + 1)]);
+    if AFile.SizeProperty.IsValid and (AFile.Size > 0) and Assigned(FreeProperty) and
+       not VarIsEmpty(FreeProperty.Value) then
     begin
-      FreeProperty := TFileVariantProperty(AFile.Properties[TFilePropertyType(Ord(fpVariant) + 1)]);
       UsedFraction := EnsureRange(1 - Int64(FreeProperty.Value) / AFile.Size, 0.0, 1.0);
       Canvas.Brush.Color := RGBToColor(225, 225, 225); Canvas.FillRect(Bar);
       Bar.Right := Bar.Left + Round(Bar.Width * UsedFraction);
