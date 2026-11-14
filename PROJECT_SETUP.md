@@ -277,9 +277,38 @@ invalid-import preservation, external-file refresh and recovery. The Windows x64
 DarkWin build passes with upstream warnings. Visual checks confirmed the header,
 current-folder and hover blue states, and updates after bookmark clicks and normal
 folder navigation in an isolated test configuration.
-The revised toolbar icons were visually checked. A topmost external video window
-prevented the last interactive check of the empty-space refresh menu and the
-final shortened header; refresh behavior is covered by the storage tests.
+The empty-space refresh menu was tested against an externally edited isolated
+bookmark file and displayed the newly added folder while retaining the current
+folder highlight.
+
+### External launch activation and target selection
+
+External launches maximize Double Commander and activate its window, including
+requests sent to an already running or minimized instance. On Windows, the client
+passes foreground permission to the process owning the matching IPC server before
+sending its request. Manual launches without a path keep their saved window state.
+No global foreground-lock settings or other applications are changed.
+
+A single path opens in the fixed left pane unless a caller explicitly requests
+the right pane. Folder paths open their contents, as requested. File paths open
+their parent and replace selection with that exact file, using the normal blue
+selection style. Selection waits for asynchronous directory loading and works
+with `-T` new tabs as well as existing tabs. A path change cancels a pending target.
+The bookmark marker follows the folder opened in the left pane.
+
+Bookmark header height is matched to the main menu after parenting and DPI layout;
+its icon is fitted and centered in that height. Toolbar glyphs are reloaded at the
+current DPI after parenting so they match the main toolbar's rendered icon size.
+Export/import use the main toolbar theme's file-transfer artwork, avoiding the
+extra internal padding in the generic save/open artwork at 20 pixels. Runtime
+inspection confirmed matching toolbar glyph sizes (20 pixels) and row heights
+(30 pixels) on this system; the shortened header uses the 25-pixel menu metric.
+
+Validation: Windows x64 DarkWin rebuild passed. An isolated cold client launch
+with a spaced filename opened maximized and selected the file. A second client
+request reused the existing instance and selected a differently cased file path.
+A folder request restored a minimized instance maximized, opened its contents
+in the left pane and updated the bookmark marker. Upstream compiler warnings remain.
 
 Follow `AGENTS.md`: each completed revision gets a new descriptive commit and a
 new increasing `checkpoint/NNNN-short-description` tag. To inspect checkpoints:

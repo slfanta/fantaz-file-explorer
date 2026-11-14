@@ -68,7 +68,7 @@ implementation
 
 uses
   {$IF DEFINED(MSWINDOWS)}
-  Windows,
+  Windows, JwaWinUser,
   {$ELSEIF DEFINED(UNIX)}
   ipc, baseunix, uPipeServer,
   {$ENDIF}
@@ -242,11 +242,29 @@ end;
 procedure TUniqueInstance.SendParams;
 var
   Stream: TMemoryStream = nil;
+  {$IF DEFINED(MSWINDOWS)}
+  ServerWindow: HWND;
+  ServerProcessId: Windows.DWORD;
+  ServerWindowName: UnicodeString;
+  {$ENDIF}
 begin
   CreateClient;
   FClientIPC.ServerID:= FInstanceName;
   if not FClientIPC.ServerRunning then
     Exit;
+
+  {$IF DEFINED(MSWINDOWS)}
+  // Transfer this launch's foreground permission to the existing GUI before
+  // sending its request. The IPC window belongs to that exact server instance.
+  ServerWindowName := UTF8Decode(FInstanceName);
+  ServerWindow := Windows.FindWindowW('FPCMsgWindowCls', PWideChar(ServerWindowName));
+  if ServerWindow <> 0 then
+  begin
+    ServerProcessId := 0;
+    Windows.GetWindowThreadProcessId(ServerWindow, @ServerProcessId);
+    if ServerProcessId <> 0 then JwaWinUser.AllowSetForegroundWindow(ServerProcessId);
+  end;
+  {$ENDIF}
 
   Stream:= TMemoryStream.Create;
   Stream.WriteBuffer(CommandLineParams, SizeOf(TCommandLineParams));

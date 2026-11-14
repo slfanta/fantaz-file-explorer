@@ -738,10 +738,12 @@ type
     cmdConsole: TVirtualTerminal;
     FCommands: TMainCommands;
     FInitializedView: Boolean;
+    FStartupExternalLaunch: Boolean;
     FBookmarksPane: TBookmarksPane;
     FBookmarksSplitter: TSplitter;
     procedure OpenBookmarkFolder(const Path: String);
     procedure UpdateBookmarkFolder;
+    procedure PresentExternalWindow;
   private
     FMainToolBarDropTarget: TDragDropTargetHelper;
     FMiddleToolBarDropTarget: TDragDropTargetHelper;
@@ -995,7 +997,7 @@ uses
   fOptionsToolbarBase, fOptionsToolbarMiddle, fEditor, uColumns, StrUtils, uSysFolders,
   uColumnsFileView, dmHigh, uFileSourceOperationMisc
 {$IFDEF MSWINDOWS}
-  , uShellFileSource, uNetworkThread
+  , uShellFileSource, uNetworkThread, uMyWindows
 {$ENDIF}
 {$IFDEF DARWIN}
   , uCocoaModernFormConfig
@@ -1146,6 +1148,7 @@ var
   HMMainForm: THMForm;
   I: Integer;
 begin
+  FStartupExternalLaunch := CommandLineParams.Client or HasCommandLinePath(CommandLineParams);
   Application.OnException := @AppException;
   Application.OnActivate := @AppActivate;
   Application.OnDeActivate := @AppDeActivate;
@@ -1271,6 +1274,7 @@ begin
   // Align before the optional directory tree as well as both file panes.
   FBookmarksPane.Left := -FBookmarksPane.Width;
   FBookmarksPane.Parent := Self;
+  FBookmarksPane.MatchHeaderHeight(mnuMain.Height);
   FBookmarksPane.OnOpenFolder := @OpenBookmarkFolder;
   UpdateBookmarkFolder;
   FBookmarksSplitter := TSplitter.Create(Self);
@@ -2561,6 +2565,16 @@ begin
     DCDebug('ActiveFrame = nil');
   end;
   HiddenToTray := False;
+  if Assigned(FBookmarksPane) then
+  begin
+    FBookmarksPane.MatchHeaderHeight(mnuMain.Height);
+    FBookmarksPane.ApplyToolbarStyle;
+  end;
+  if FStartupExternalLaunch then
+  begin
+    FStartupExternalLaunch := False;
+    PresentExternalWindow;
+  end;
 end;
 
 procedure TfrmMain.frmMainShow(Sender: TObject);
@@ -5855,7 +5869,11 @@ begin
     MainToolBar.ShowCaptions:= gToolBarShowCaptions;
     MainToolBar.SetButtonSize(gToolBarButtonSize, gToolBarButtonSize);
     LoadToolbar(MainToolBar);
-    if Assigned(FBookmarksPane) then FBookmarksPane.ApplyToolbarStyle;
+    if Assigned(FBookmarksPane) then
+    begin
+      FBookmarksPane.MatchHeaderHeight(mnuMain.Height);
+      FBookmarksPane.ApplyToolbarStyle;
+    end;
 
     btnLeftDrive.Visible := gDrivesListButton;
     btnLeftDrive.Flat := gInterfaceFlat;
@@ -6143,7 +6161,7 @@ end;
 
 procedure TfrmMain.OnUniqueInstanceMessage(Sender: TObject; Params: TCommandLineParams);
 begin
-  RestoreWindow;
+  PresentExternalWindow;
   LoadTabsCommandLine(Params);
 end;
 
@@ -6458,6 +6476,17 @@ begin
   end;
 end;
 
+procedure TfrmMain.PresentExternalWindow;
+begin
+  if HiddenToTray then RestoreFromTray;
+  WindowState := wsMaximized;
+  Show;
+  BringToFront;
+  {$IFDEF MSWINDOWS}
+  ActivateWindowMaximized(Handle);
+  {$ENDIF}
+end;
+
 procedure TfrmMain.LoadTabs;
 var
   AConfig: TXmlConfig;
@@ -6478,7 +6507,7 @@ begin
   if not CommandLineParams.ActivePanelSpecified then
   begin
     CommandLineParams.ActivePanelSpecified:= True;
-    CommandLineParams.ActiveRight:= gActiveRight;
+    CommandLineParams.ActiveRight := gActiveRight and (CommandLineParams.ActivePanelPath[0] = #0);
   end;
 
   LoadTabsCommandLine(CommandLineParams);
@@ -6496,6 +6525,7 @@ procedure TfrmMain.LoadTabsCommandLine(Params: TCommandLineParams);
   procedure LoadPanel(aNoteBook: TFileViewNotebook; aPath: String);
   var
     AFileView: TFileView;
+    TargetName, FolderPath: String;
   begin
     if Length(aPath) <> 0 then
     begin
@@ -6507,18 +6537,24 @@ procedure TfrmMain.LoadTabsCommandLine(Params: TCommandLineParams);
       end;
       if Length(aPath) <> 0 then
       begin
-        if Params.NewTab then
-          AddTab(aNoteBook, aPath)
-        else begin
-          AFileView:= aNoteBook.ActivePage.FileView;
-          if mbFileExists(aPath) then
-          begin
-            if ChooseFileSource(AFileView, ExtractFileDir(aPath)) then
-              AFileView.SetActiveFile(ExtractFileName(aPath));
-          end
-          else
-            ChooseFileSource(AFileView, aPath);
+        TargetName := '';
+        FolderPath := aPath;
+        if mbFileExists(aPath) then
+        begin
+          TargetName := aPath;
+          FolderPath := ExtractFileDir(aPath);
         end;
+        if Params.NewTab then
+        begin
+          AddTab(aNoteBook, FolderPath);
+          AFileView := aNoteBook.ActivePage.FileView;
+        end
+        else
+        begin
+          AFileView:= aNoteBook.ActivePage.FileView;
+          if not ChooseFileSource(AFileView, FolderPath) then Exit;
+        end;
+        if TargetName <> '' then AFileView.SelectFile(TargetName);
       end;
     end;
   end;
@@ -6538,6 +6574,8 @@ begin
     else
       SetActiveFrame(fpLeft);
   end;
+  if not Params.ActivePanelSpecified and (Params.ActivePanelPath[0] <> #0) then
+    SetActiveFrame(fpLeft);
 
   //-- set path for active panel (if set)
   if ActiveFrame.NotebookPage is TFileViewPage then
@@ -6643,6 +6681,8 @@ begin
     end;
     SetBounds(FRestoredLeft, FRestoredTop, FRestoredWidth, FRestoredHeight);
   end;
+  if CommandLineParams.Client or HasCommandLinePath(CommandLineParams) then
+    lastWindowState := wsMaximized;
   WindowState:= lastWindowState;
 end;
 

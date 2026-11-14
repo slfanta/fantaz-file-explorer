@@ -181,6 +181,7 @@ type
     procedure RemoveToolItemExecutor(ExecuteFunction: TOnToolItemExecute);
     procedure UncheckAllButtons;
     function GlyphBitmapSize: Integer;
+    procedure ReloadIcons;
     procedure UpdateIcon(ToolButton: TKASToolButton);
     procedure UpdateIconWithBitmap(ToolButton: TKASToolButton; bitmap: TBitmap);
     procedure UseItems(AItems: TKASToolBarItems);
@@ -586,12 +587,16 @@ begin
 end;
 
 procedure TKASToolBar.SetGlyphSize(const AValue: Integer);
-var
-  I: Integer;
 begin
   if FGlyphSize = AValue then Exit;
   FGlyphSize:= AValue;
+  ReloadIcons;
+end;
 
+procedure TKASToolBar.ReloadIcons;
+var
+  I: Integer;
+begin
   self.Images.Clear;
   self.images.Width:= GlyphBitmapSize;
   self.images.Height:= GlyphBitmapSize;

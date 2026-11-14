@@ -139,6 +139,7 @@ type
        in the list on next reload.
     }
     FRequestedActiveFile: String;
+    FRequestedSelectedFile: String;
     FFilterOptions: TQuickSearchOptions;
     FWatchPath: String;
     FLastMark: String;
@@ -165,6 +166,7 @@ type
 
     procedure AddFile(const FileName, APath: String; NewFilesPosition: TNewFilesPosition; UpdatedFilesPosition: TUpdatedFilesPosition);
     procedure AddEventToPendingFilesChanges(const EventData: TFSWatcherEventData);
+    procedure ApplyRequestedSelection;
     function ApplyFilter(ADisplayFile: TDisplayFile; NewFilesPosition: TNewFilesPosition): TFileViewApplyFilterResult;
     procedure ApplyPendingFilesChanges(NewFilesPosition: TNewFilesPosition;
                                        UpdatedFilesPosition: TUpdatedFilesPosition);
@@ -467,6 +469,8 @@ type
        @param(aFilePath may be an absolute path to the file or just a file name.)
     }
     procedure SetActiveFile({%H-}aFilePath: String); virtual; overload;
+    // Replace selection with this absolute file path, including after async loading.
+    procedure SelectFile(const aFilePath: String);
 
     {en
        If given path is a path to the directory, then changes current path
@@ -796,6 +800,7 @@ begin
     AFileView.FSortingProperties := GetSortingProperties;
     AFileView.FLastActiveFile := Self.FLastActiveFile;
     AFileView.FRequestedActiveFile := Self.FRequestedActiveFile;
+    AFileView.FRequestedSelectedFile := Self.FRequestedSelectedFile;
     AFileView.FReloadNeeded := Self.FReloadNeeded;
 
     if Assigned(Self.FAllDisplayFiles) then
@@ -958,7 +963,7 @@ end;
 
 procedure TFileView.DisplayFileListChanged;
 begin
-  // Empty.
+  ApplyRequestedSelection;
 end;
 
 procedure TFileView.DoActiveChanged;
@@ -2104,6 +2109,37 @@ procedure TFileView.SetActiveFile(aFilePath: String);
 begin
 end;
 
+procedure TFileView.SelectFile(const aFilePath: String);
+begin
+  FRequestedSelectedFile := aFilePath;
+  FExplicitSelection := True;
+  MarkFiles(False);
+  SetActiveFile(aFilePath);
+  ApplyRequestedSelection;
+end;
+
+procedure TFileView.ApplyRequestedSelection;
+var
+  I: Integer;
+begin
+  if FRequestedSelectedFile = '' then Exit;
+  for I := 0 to FFiles.Count - 1 do
+    if mbCompareFileNames(FFiles[I].FSFile.FullPath, FRequestedSelectedFile) then
+    begin
+      BeginUpdate;
+      try
+        FRequestedSelectedFile := '';
+        FExplicitSelection := True;
+        MarkFiles(False);
+        MarkFile(FFiles[I], True);
+        SetActiveFile(FFiles[I].FSFile.FullPath);
+      finally
+        EndUpdate;
+      end;
+      Exit;
+    end;
+end;
+
 procedure TFileView.ChangePathAndSetActiveFile(aFilePath: String);
 begin
 end;
@@ -3002,6 +3038,7 @@ procedure TFileView.AfterChangePath;
 begin
   LastActiveFile := '';
   RequestedActiveFile := '';
+  FRequestedSelectedFile := '';
 
   FReloadNeeded := False;
   FReloadTimer.Enabled := False;
@@ -3399,6 +3436,7 @@ begin
   // Regardless if it is there or not it should be cleared so that it doesn't
   // get selected on further reloads.
   RequestedActiveFile := '';
+  FRequestedSelectedFile := '';
 end;
 
 procedure TFileView.EnableWatcher(Enable: Boolean);

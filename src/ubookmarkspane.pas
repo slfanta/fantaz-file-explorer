@@ -19,6 +19,9 @@ type
     FBackgroundPopup: TPopupMenu;
     FOperations: TKASToolBar;
     FExportButton: TKASToolButton;
+    FHeader: TPanel;
+    FHeaderIcon: TPaintBox;
+    FTitle: TLabel;
     FCurrentPath: String;
     FCurrentIndex, FHoverIndex: Integer;
     FContextIndex, FDragIndex, FInsertionIndex: Integer;
@@ -54,6 +57,7 @@ type
     procedure SavePreferences;
     procedure SetCurrentFolder(const Path: String);
     procedure ApplyToolbarStyle;
+    procedure MatchHeaderHeight(AHeight: Integer);
     property OnOpenFolder: TBookmarkFolderEvent read FOnOpenFolder write FOnOpenFolder;
   end;
 
@@ -98,6 +102,7 @@ begin
   Font.Color := gColors.FilePanel^.ForeColor;
 
   Header := TPanel.Create(Self);
+  FHeader := Header;
   Header.Parent := Self;
   Header.Align := alTop;
   Header.Height := GetSystemMetrics(SM_CYMENU);
@@ -105,12 +110,14 @@ begin
   Header.BevelOuter := bvNone;
   Header.Caption := '';
   Icon := TPaintBox.Create(Self);
+  FHeaderIcon := Icon;
   Icon.Parent := Header;
   Icon.SetBounds(MulDiv(6, Screen.PixelsPerInch, 96),
     (Header.Height - MulDiv(16, Screen.PixelsPerInch, 96)) div 2, MulDiv(16, Screen.PixelsPerInch, 96),
     MulDiv(16, Screen.PixelsPerInch, 96));
   Icon.OnPaint := @DrawBookmarkIcon;
   Title := TLabel.Create(Self);
+  FTitle := Title;
   Title.Parent := Header;
   Title.Left := MulDiv(28, Screen.PixelsPerInch, 96);
   Title.Caption := 'Bookmarks';
@@ -131,12 +138,12 @@ begin
   FOperations.OnToolButtonClick := @OperationClick;
   ApplyToolbarStyle;
   Operation := TKASNormalItem.Create;
-  Operation.Icon := 'document-save-as';
+  Operation.Icon := 'cm_saveselectiontofile';
   Operation.Text := 'Export bookmarks';
   Operation.Hint := 'Export bookmarks: save a Fantaz Bookmarks (*.' + FolderBookmarksExtension + ') file';
   FExportButton := FOperations.AddButton(Operation);
   Operation := TKASNormalItem.Create;
-  Operation.Icon := 'document-open';
+  Operation.Icon := 'cm_loadselectionfromfile';
   Operation.Text := 'Import bookmarks';
   Operation.Hint := 'Import bookmarks from a Fantaz Bookmarks file; duplicates are skipped';
   FOperations.AddButton(Operation);
@@ -279,10 +286,25 @@ end;
 
 procedure TBookmarksPane.ApplyToolbarStyle;
 begin
+  FOperations.Constraints.MinHeight := MulDiv(20, Screen.PixelsPerInch, 96);
   FOperations.Flat := gToolBarFlat;
   FOperations.GlyphSize := gToolBarIconSize;
+  FOperations.ReloadIcons;
   FOperations.ShowCaptions := False;
   FOperations.SetButtonSize(gToolBarButtonSize, gToolBarButtonSize);
+end;
+
+procedure TBookmarksPane.MatchHeaderHeight(AHeight: Integer);
+var
+  IconSize, Padding: Integer;
+begin
+  // Apply after parenting/DPI autoscaling; menu metrics are already scaled.
+  FHeader.Height := AHeight;
+  Padding := MulDiv(6, Screen.PixelsPerInch, 96);
+  IconSize := Min(MulDiv(16, Screen.PixelsPerInch, 96), Max(1, AHeight - 2));
+  FHeaderIcon.SetBounds(Padding, (AHeight - IconSize) div 2, IconSize, IconSize);
+  FTitle.Left := Padding * 2 + IconSize;
+  FTitle.Top := (AHeight - FTitle.Height) div 2;
 end;
 
 function TBookmarksPane.LoadOperationGlyph(Item: TKASToolItem; IconSize: Integer; Background: TColor): TBitmap;

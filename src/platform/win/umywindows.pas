@@ -37,6 +37,7 @@ const
 
 function IsWow64: BOOL;
 procedure ShowWindowEx(hWnd: HWND);
+procedure ActivateWindowMaximized(hWnd: HWND);
 function FindMainWindow(ProcessId: DWORD): HWND;
 function GetMenuItemText(hMenu: HMENU; uItem: UINT; fByPosition: LongBool): UnicodeString;
 function GetMenuItemType(hMenu: HMENU; uItem: UINT; fByPosition: LongBool): UINT;
@@ -234,6 +235,12 @@ begin
   end;
 
   SetForegroundWindow(hWnd);
+end;
+
+procedure ActivateWindowMaximized(hWnd: HWND);
+begin
+  ShowWindow(hWnd, SW_SHOWMAXIMIZED);
+  SetForegroundWindow(GetLastActivePopup(hWnd));
 end;
 
 function FindMainWindow(ProcessId: DWORD): HWND;

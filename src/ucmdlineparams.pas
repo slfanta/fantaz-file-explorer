@@ -18,6 +18,7 @@ type
   end;
 
 procedure ProcessCommandLineParams;
+function HasCommandLinePath(const Params: TCommandLineParams): Boolean;
 
 var
   CommandLineParams: TCommandLineParams;
@@ -27,6 +28,12 @@ implementation
 uses
   Forms, Dialogs, SysUtils, uOSUtils, uDCUtils, uGlobsPaths, getopts, uDebug,
   uLng, uClipboard, DCStrUtils;
+
+function HasCommandLinePath(const Params: TCommandLineParams): Boolean;
+begin
+  Result := (Params.LeftPath[0] <> #0) or (Params.RightPath[0] <> #0) or
+    (Params.ActivePanelPath[0] <> #0);
+end;
 
 function DecodePath(const Path: String): String;
 begin
