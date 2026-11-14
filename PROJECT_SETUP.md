@@ -485,3 +485,32 @@ Portable packages now use `fantaz-file-explorer-<version>-<timestamp>...` filena
 already validated `doublecmd.exe` and matching `doublecmd.zdli` from a separate
 build directory, so a running development copy does not block releasing a new
 portable package. BUILD-INFO records the product and actual EXE SHA256.
+
+### App-icon startup compatibility correction
+
+The first branded build used PNG compression for every ICO entry. Windows could
+read it, but Lazarus 4.8's TIcon loader only detects PNG for 256px ICO entries and
+interprets smaller entries as DIB data. Startup/tray loading consequently raised
+`Bitmap with unknown compression (268435456)`. Inspecting the Windows resources
+with Pillow had not exercised this application-specific decoder.
+
+`tools/build-app-icon.py` now builds all nine sizes as uncompressed 32-bit BGRA
+DIBs with alpha and explicit AND masks, using the same transparent PNG master.
+The orange artwork and opaque white cursor are preserved. Run it with Python and
+Pillow when regenerating the Windows icon.
+
+`tools/test-app-icon.ps1` exercises Lazarus TIcon.LoadFromFile and
+TIcon.LoadFromResourceName against the source icon, a compiled MAINICON resource,
+and optionally `-Executable <shipping-exe>`. Every size must decode, create a
+native Windows icon handle, keep exterior alpha zero and retain the opaque white
+cursor. Portable packaging now runs this check against the staged shipping EXE
+before creating the ZIP, including when reusing existing build products.
+
+Validation reproduced the exact reported exception with the previous icon and
+previous shipping EXE; both fixed source/resource and shipping-EXE tests pass.
+The DarkWin application rebuild passes with upstream warnings. Cold launches with
+fresh and copied settings reach the normal Fantaz File Explorer main window,
+remain responsive and create no exception log. The fresh-settings launch includes
+the normal splash path. Desktop UI inspection could not run because the computer-
+use helper's native pipe was unavailable; these startup checks used application
+logs/process state and the real Lazarus icon decoder, without claiming visual QA.

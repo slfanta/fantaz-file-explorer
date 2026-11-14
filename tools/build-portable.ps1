@@ -144,6 +144,12 @@ try {
             Copy-Item -LiteralPath (Join-Path $BuildProducts $name) -Destination $packageRoot -Force
         }
     }
+    # Windows accepts small PNG-compressed ICO entries that Lazarus cannot
+    # decode. Exercise TIcon against the actual shipping EXE before archiving.
+    Invoke-BuildTool -Label 'validate-app-icon' -Program 'powershell.exe' -Arguments @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        (Join-Path $repoRoot 'tools\test-app-icon.ps1'),
+        '-Executable', (Join-Path $packageRoot 'doublecmd.exe'))
     $settingsDir = Join-Path $packageRoot 'settings'
     New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
     [IO.File]::WriteAllBytes((Join-Path $settingsDir 'doublecmd.inf'), [byte[]]@())
