@@ -11,7 +11,8 @@ implementation
 uses
   Classes, SysUtils, Forms, Controls, ExtCtrls, Types, fMain, uFileView,
   uFileSourceUtil, uThisPCPath, uBookmarksPane, uMediaPreviewPane,
-  uFileViewNotebook, Menus, uFolderBookmarks, uGlobsPaths, uFile;
+  uFileViewNotebook, Menus, uFolderBookmarks, uGlobsPaths, uFile,
+  Graphics, Windows, Win32WSMenus;
 
 type
   TViewAccess = class(TFileView);
@@ -170,6 +171,79 @@ begin
   finally Saved.Free; end;
 end;
 
+procedure CheckBookmarkPaneSaveMenus(Bookmarks: TBookmarksPane);
+var
+  Popup: TPopupMenu;
+  Saved: TFolderBookmarks;
+  Bitmap: Graphics.TBitmap;
+  Metrics: NONCLIENTMETRICS;
+  MenuFont, PreviousFont: HFONT;
+  LabelSize: Windows.SIZE;
+  ItemSize, NativeSize: Types.TSize;
+  NativeMeasure: TMenuMeasureItemEvent;
+  Caption: UnicodeString;
+  Folder: String;
+  I, J, MenuCount, SavedCount: Integer;
+begin
+  Saved := TFolderBookmarks.Create(gpCfgDir + 'bookmarks.json');
+  Bitmap := Graphics.TBitmap.Create;
+  try
+    Bitmap.SetSize(1, 1);
+    Saved.Load;
+    SavedCount := Saved.Count;
+    MenuCount := 0;
+    Metrics := Default(NONCLIENTMETRICS);
+    Metrics.cbSize := SizeOf(Metrics);
+    Check(SystemParametersInfo(SPI_GETNONCLIENTMETRICS, SizeOf(Metrics), @Metrics, 0), 'Read the Windows menu font');
+    Metrics.lfMenuFont.lfHeight := MulDiv(Metrics.lfMenuFont.lfHeight, frmMain.PixelsPerInch, Screen.PixelsPerInch);
+    MenuFont := CreateFontIndirect(@Metrics.lfMenuFont);
+    Check(MenuFont <> 0, 'Create the native menu font');
+    PreviousFont := SelectObject(Bitmap.Canvas.Handle, MenuFont);
+    try
+      for I := 0 to Bookmarks.ComponentCount - 1 do
+        if Bookmarks.Components[I] is TPopupMenu then
+        begin
+          Popup := TPopupMenu(Bookmarks.Components[I]);
+          Popup.PopupComponent := Bookmarks;
+          Check(Popup.Items[0].Caption = 'Save', 'Save is first in each bookmark context menu');
+          for J := 0 to Popup.Items.Count - 1 do
+          begin
+            SelectObject(Bitmap.Canvas.Handle, MenuFont);
+            Caption := UTF8Decode(StripHotkey(Popup.Items[J].Caption));
+            Check(GetTextExtentPoint32W(Bitmap.Canvas.Handle, PWideChar(Caption), Length(Caption), LabelSize),
+              'Measure actual menu text with the Windows drawing font');
+            NativeMeasure := Popup.OnMeasureItem;
+            Popup.OnMeasureItem := nil;
+            NativeSize := MenuItemSize(Popup.Items[J], Bitmap.Canvas.Handle);
+            Popup.OnMeasureItem := NativeMeasure;
+            ItemSize := MenuItemSize(Popup.Items[J], Bitmap.Canvas.Handle);
+            Check(ItemSize.cx >= LabelSize.cx + MulDiv(20, frmMain.PixelsPerInch, 96),
+              'Native popup measurement fits its text and margins: ' + Popup.Items[J].Caption);
+            WriteLn('Bookmark menu ', Popup.Items[J].Caption, ': theme ', NativeSize.cx,
+              ', fitted ', ItemSize.cx, ', label ', LabelSize.cx, ' px');
+          end;
+          Folder := gpCfgDir + 'context-save-' + IntToStr(MenuCount);
+          Check(ForceDirectories(Folder), 'Create isolated context-save folder');
+          Bookmarks.AddFolder(Folder);
+          Check(Popup.Items[0].Enabled, 'Context Save enables for pending edits');
+          Saved.Load;
+          Check(Saved.Count = SavedCount, 'Pending edit remains unsaved before the context action');
+          Popup.Items[0].Click;
+          Saved.Load;
+          Inc(SavedCount);
+          Check((Saved.Count = SavedCount) and (Saved.IndexOfPath(Folder) >= 0), 'Context Save persists the current list');
+          Check(not Popup.Items[0].Enabled, 'Context Save reflects the clean saved list');
+          Inc(MenuCount);
+        end;
+      Check(MenuCount = 2, 'Both bookmark-row and empty-space menus were checked');
+    finally
+      SelectObject(Bitmap.Canvas.Handle, PreviousFont);
+      DeleteObject(MenuFont);
+    end;
+    WriteLn('Bookmark Save-first menus, native text sizing and both save handlers passed.');
+  finally Bitmap.Free; Saved.Free; end;
+end;
+
 procedure RunThisPCBenchmark;
 var
   I, J, CommandHeight: Integer;
@@ -191,13 +265,14 @@ begin
       if TSplitter(frmMain.Components[J]).Align = alRight then PreviewSplitter := TSplitter(frmMain.Components[J]);
     end;
   end;
+  CheckBookmarkPaneSaveMenus(Bookmarks);
   CheckThisPCBookmarkMenus(Bookmarks);
-  Go(IncludeTrailingPathDelimiter(GetEnvironmentVariable('SystemDrive')));
+  Go(IncludeTrailingPathDelimiter(SysUtils.GetEnvironmentVariable('SystemDrive')));
   CommandHeight := frmMain.pnlCmdLine.Height;
   for I := 0 to 1 do
   begin
     if (I = 0) and DirectoryExists('G:\') then Drive := 'G:\'
-    else Drive := IncludeTrailingPathDelimiter(GetEnvironmentVariable('SystemDrive'));
+    else Drive := IncludeTrailingPathDelimiter(SysUtils.GetEnvironmentVariable('SystemDrive'));
     Go(Drive);
     Check(frmMain.edtCommand.Enabled, 'Command entry works in a local directory');
     Go(ThisPCPath);

@@ -569,3 +569,24 @@ actual handlers, verifies This PC is added without the selected drive, saved dat
 changes only after Save, both paths deduplicate, menu items do not accumulate and
 unrelated VFS rows/backgrounds do not expose the action. The 80-tab navigation,
 sidebar, activation and clone/remove regression also passes.
+
+### Bookmark-pane Save context actions and menu sizing
+
+Both bookmark-row and empty-space context menus start with **Save**. They call the
+same SaveBookmarks handler as the toolbar and reflect its enabled/disabled state:
+pending list changes can be saved, and a clean list has Save disabled. Refresh,
+rename and remove retain their existing behavior.
+
+Bookmark popup items now measure the actual system menu font at the parent window
+DPI and reserve space for the native check/icon gutter and text margins. Popup
+calls identify the clicked list as their component so Windows selects the correct
+monitor/window DPI. Menus retain the project's standard native/dark drawing and
+are measured only when needed; there is no background work.
+
+Validation: the complete-app test checks Save is first in both menus, invokes each
+Save handler against isolated folders and verifies only explicit Save changes the
+startup list. Win32 MenuItemSize is checked against independent native text/font
+measurements for every caption. The longest row caption receives enough width for
+text plus margins. This PC menu-target, duplicate, 80-tab navigation, splitter and
+tab-activation checks also pass. Desktop screenshot inspection remains unavailable
+because the computer-use helper cannot connect; no visual pass is claimed.

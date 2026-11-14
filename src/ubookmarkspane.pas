@@ -40,6 +40,7 @@ type
     procedure ListMouseLeave(Sender: TObject);
     procedure ListContextPopup(Sender: TObject; MousePos: TPoint; var Handled: Boolean);
     procedure RefreshBookmarks(Sender: TObject);
+    procedure MeasureBookmarkMenuItem(Sender: TObject; ACanvas: TCanvas; var AWidth, AHeight: Integer);
     procedure ListMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
     procedure ListMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
     procedure ListMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X, Y: Integer);
@@ -189,6 +190,11 @@ begin
   if FStore.LoadError <> '' then FEmpty.Caption := 'Bookmarks could not be loaded. The saved list has been preserved.';
 
   FPopup := TPopupMenu.Create(Self);
+  FPopup.OnMeasureItem := @MeasureBookmarkMenuItem;
+  Item := TMenuItem.Create(FPopup);
+  Item.Caption := 'Save';
+  Item.OnClick := @SaveBookmarks;
+  FPopup.Items.Add(Item);
   Item := TMenuItem.Create(FPopup);
   Item.Caption := 'Rename bookmark...';
   Item.OnClick := @RenameBookmark;
@@ -198,6 +204,11 @@ begin
   Item.OnClick := @RemoveBookmark;
   FPopup.Items.Add(Item);
   FBackgroundPopup := TPopupMenu.Create(Self);
+  FBackgroundPopup.OnMeasureItem := @MeasureBookmarkMenuItem;
+  Item := TMenuItem.Create(FBackgroundPopup);
+  Item.Caption := 'Save';
+  Item.OnClick := @SaveBookmarks;
+  FBackgroundPopup.Items.Add(Item);
   Item := TMenuItem.Create(FBackgroundPopup);
   Item.Caption := 'Refresh bookmarks';
   Item.OnClick := @RefreshBookmarks;
@@ -236,6 +247,8 @@ begin
   FHoverIndex := -1;
   FExportButton.Enabled := FStore.LoadError = '';
   FSaveButton.Enabled := (FStore.LoadError = '') and FStore.Modified;
+  FPopup.Items[0].Enabled := FSaveButton.Enabled;
+  FBackgroundPopup.Items[0].Enabled := FSaveButton.Enabled;
   if FStore.Modified then
   begin
     FTitle.Caption := 'Bookmarks *';
@@ -467,10 +480,38 @@ begin
   if (Index >= 0) and (Index < FStore.Count) then
   begin
     FContextIndex := Index;
+    FPopup.PopupComponent := FList;
     FPopup.PopUp(P.X, P.Y);
   end
   else
+  begin
+    FBackgroundPopup.PopupComponent := FList;
     FBackgroundPopup.PopUp(P.X, P.Y);
+  end;
+end;
+
+procedure TBookmarksPane.MeasureBookmarkMenuItem(Sender: TObject; ACanvas: TCanvas; var AWidth, AHeight: Integer);
+var
+  PreviousFont: TFont;
+  DPI: Integer;
+begin
+  if TMenuItem(Sender).IsLine then Exit;
+  DPI := Font.PixelsPerInch;
+  if Assigned(GetParentForm(Self)) then DPI := GetParentForm(Self).PixelsPerInch;
+  // The dark popup renderer draws with the system menu font. Measure that
+  // font explicitly rather than trusting undersized theme text extents.
+  PreviousFont := TFont.Create;
+  try
+    PreviousFont.Assign(ACanvas.Font);
+    ACanvas.Font.Assign(Screen.MenuFont);
+    ACanvas.Font.Height := MulDiv(ACanvas.Font.Height, DPI, Screen.PixelsPerInch);
+    // Include the check/icon gutter and breathing room at both text edges.
+    AWidth := Max(AWidth, ACanvas.TextWidth(StripHotKey(TMenuItem(Sender).Caption)) + MulDiv(56, DPI, 96));
+    AHeight := Max(AHeight, ACanvas.TextHeight('Wg') + MulDiv(6, DPI, 96));
+  finally
+    ACanvas.Font.Assign(PreviousFont);
+    PreviousFont.Free;
+  end;
 end;
 
 procedure TBookmarksPane.RefreshBookmarks(Sender: TObject);
@@ -484,6 +525,8 @@ begin
     begin
       FExportButton.Enabled := False;
       FSaveButton.Enabled := False;
+      FPopup.Items[0].Enabled := False;
+      FBackgroundPopup.Items[0].Enabled := False;
       FEmpty.Caption := 'Bookmarks could not be loaded. The saved list has been preserved.';
       MessageDlg('Refresh bookmarks', E.Message + LineEnding +
         'The displayed bookmarks have been kept.', mtError, [mbOK], 0);
