@@ -866,3 +866,54 @@ A regression starts a separate IPC server, sends a file request before assigning
 its handler, then checks it is delivered exactly once after MarkReady. All
 resident startup, legacy payload, close/reopen, file selection and Quit checks
 pass with this lifecycle gate.
+
+### Portable and installer redistributables
+
+`tools/build-redistributables.ps1` produces a matched Windows x64 portable ZIP,
+per-user setup EXE, exact Git source ZIP, checksums, release metadata and README
+under `dist/redistributables/<version>-r<revision>`. It requires a clean checkpoint
+and rejects portable payloads containing user settings, cache or updater state.
+It uses a newly staged portable build by default; `-BuildProducts` can supply a
+separately rebuilt EXE/ZDLI directory and `-PortableDirectory` can supply an
+already clean payload matching HEAD. Both binary packages contain the same app,
+plugins, runtime libraries, native selection bridge, styles and license notices.
+
+The installer uses `install/windows/fantaz.iss`, with the visible product name
+Fantaz File Explorer. It installs without elevation for the current user in the
+compatible `%LOCALAPPDATA%/Programs/DoubleCommander` location, adds a Start menu
+shortcut and an Apps/uninstall entry, and offers optional desktop/quiet Windows
+startup tasks. It does not change the default folder manager during install.
+User settings/styles/bookmarks are neither overwritten on upgrade nor removed
+on uninstall. The installer detects its running executable and asks the user to
+Quit from the tray before updating; it does not kill the resident process.
+
+Uninstall runs `remove-owned-integration.ps1` before removing its payload. The
+script removes startup/folder/drive/Win+E values only when the commands identify
+this installation; unrelated registry values, another Fantaz copy and another
+file manager are retained. Native Windows handlers take over after removal of
+owned overrides; the obsolete Directory Opus backup is not replayed. Standard
+Windows Explorer fallback context entries can remain because they point to
+Windows rather than the removed program.
+
+Inno Setup 7 is the installer build prerequisite. A portable compiler was
+obtained from the official JRSoftware is-7_1_1 GitHub release:
+`https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe`.
+SHA256: `8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0`.
+The official digest and Authenticode signature were verified. Its
+`/PORTABLE=1 /CURRENTUSER /VERYSILENT /NOICONS /DIR=<workspace>/.tools/inno-setup`
+mode keeps it local; specify another compiler with `-InnoCompiler`. The generated
+app/installer are unsigned development builds. GPL and third-party attribution
+remain in the payload; the accompanying source ZIP includes the exact checkpoint
+and build/packaging instructions rather than local tools, settings or credentials.
+
+Validation: `test-installer-cleanup.ps1` uses an isolated registry root to check
+owned cleanup and preservation of unrelated values/managers/copies.
+`test-redistributables.ps1 -ReleaseDirectory <release-directory>` verifies all
+artifact hashes, extracts the portable ZIP, confirms its clean settings, launches
+both the extracted portable app and test-installed app in quiet tray mode, checks
+warm restoration and explicit Quit, runs install/upgrade/uninstall, verifies
+edited styles and bookmarks survive both upgrade and removal, and confirms the
+user's startup/folder registration is unchanged. It also verifies setup refuses
+to replace the running resident. The test installs only in a unique .tools fixture
+and checks for an existing registered Fantaz installer before touching its own
+uninstall key. Logs stay in .tools; release results are in VALIDATION.json.

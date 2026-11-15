@@ -152,6 +152,8 @@ try {
     $integrationDir = Join-Path $packageRoot 'integration'
     New-Item -ItemType Directory -Path $integrationDir -Force > $null
     Copy-Item -LiteralPath (Join-Path $repoRoot 'tools\set-default-file-manager.ps1') -Destination $integrationDir
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'tools\remove-owned-integration.ps1') -Destination $integrationDir
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'install\README-REDISTRIBUTION.txt') -Destination $packageRoot
     # Windows accepts small PNG-compressed ICO entries that Lazarus cannot
     # decode. Exercise TIcon against the actual shipping EXE before archiving.
     Invoke-BuildTool -Label 'validate-app-icon' -Program 'powershell.exe' -Arguments @(
