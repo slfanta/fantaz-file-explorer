@@ -67,6 +67,37 @@ inherited frmOptionsBehavior: TfrmOptionsBehavior
       OnChange = cbAlwaysShowTrayIconChange
       TabOrder = 2
     end
+    object cbKeepRunningInTray: TCheckBox
+      AnchorSideLeft.Control = gbMisc1
+      AnchorSideTop.Control = cbAlwaysShowTrayIcon
+      AnchorSideTop.Side = asrBottom
+      AnchorSideRight.Control = gbMisc1
+      AnchorSideRight.Side = asrBottom
+      Left = 8
+      Top = 75
+      Width = 634
+      Height = 17
+      Anchors = [akTop, akLeft, akRight]
+      BorderSpacing.Top = 6
+      Caption = 'Keep Fantaz running in the tray when its window is closed'
+      TabOrder = 3
+    end
+    object cbWindowsStartup: TCheckBox
+      AnchorSideLeft.Control = gbMisc1
+      AnchorSideTop.Control = cbKeepRunningInTray
+      AnchorSideTop.Side = asrBottom
+      AnchorSideRight.Control = gbMisc1
+      AnchorSideRight.Side = asrBottom
+      Left = 8
+      Top = 98
+      Width = 634
+      Height = 17
+      Anchors = [akTop, akLeft, akRight]
+      BorderSpacing.Top = 6
+      BorderSpacing.Bottom = 6
+      Caption = 'Start Fantaz with Windows, quietly in the tray'
+      TabOrder = 4
+    end
   end
   object gbMisc2: TGroupBox[1]
     AnchorSideLeft.Control = Owner

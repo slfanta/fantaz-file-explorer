@@ -36,6 +36,8 @@ type
 
   TfrmOptionsBehavior = class(TOptionsEditor)
     cbAlwaysShowTrayIcon: TCheckBox;
+    cbKeepRunningInTray: TCheckBox;
+    cbWindowsStartup: TCheckBox;
     cbMinimizeToTray: TCheckBox;
     cbOnlyOnce: TCheckBox;
     cbBlacklistUnmountedDevices: TCheckBox;
@@ -45,6 +47,7 @@ type
     lblDrivesBlackList: TLabel;
     procedure cbAlwaysShowTrayIconChange(Sender: TObject);
   protected
+    procedure Init; override;
     procedure Load; override;
     function Save: TOptionsEditorSaveFlags; override;
   public
@@ -57,9 +60,18 @@ implementation
 {$R *.lfm}
 
 uses
-  uGlobs, uLng;
+  uGlobs, uLng, uGlobsPaths
+  {$IFDEF MSWINDOWS}, uWindowsStartup{$ENDIF};
 
 { TfrmOptionsBehavior }
+
+procedure TfrmOptionsBehavior.Init;
+begin
+  cbOnlyOnce.Caption := 'Allow only one copy of Fantaz File Explorer at a time';
+  {$IFNDEF MSWINDOWS}
+  cbWindowsStartup.Visible := False;
+  {$ENDIF}
+end;
 
 procedure TfrmOptionsBehavior.cbAlwaysShowTrayIconChange(Sender: TObject);
 begin
@@ -83,6 +95,10 @@ begin
   cbMinimizeToTray.Checked:= gMinimizeToTray;
   cbMinimizeToTray.Enabled:= not gAlwaysShowTrayIcon;
   cbAlwaysShowTrayIcon.Checked:= gAlwaysShowTrayIcon;
+  cbKeepRunningInTray.Checked := gKeepRunningInTray;
+  {$IFDEF MSWINDOWS}
+  cbWindowsStartup.Checked := WindowsStartupEnabled;
+  {$ENDIF}
   edtDrivesBlackList.Text:= gDriveBlackList;
   cbBlacklistUnmountedDevices.Checked:= gDriveBlackListUnmounted;
 end;
@@ -91,12 +107,18 @@ function TfrmOptionsBehavior.Save: TOptionsEditorSaveFlags;
 begin
   Result := [];
 
+  {$IFDEF MSWINDOWS}
+  if cbWindowsStartup.Checked <> WindowsStartupEnabled then
+    SetWindowsStartup(cbWindowsStartup.Checked, ParamStr(0), gpCfgDir);
+  {$ENDIF}
+
   gOnlyOneAppInstance:=cbOnlyOnce.Checked;
   gMinimizeToTray:= cbMinimizeToTray.Checked;
   gAlwaysShowTrayIcon:= cbAlwaysShowTrayIcon.Checked;
+  gKeepRunningInTray := cbKeepRunningInTray.Checked;
   gDriveBlackList:= edtDrivesBlackList.Text;
   gDriveBlackListUnmounted:= cbBlacklistUnmountedDevices.Checked;
 end;
 
 end.
-
+

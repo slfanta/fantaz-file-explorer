@@ -15,6 +15,8 @@ type
     ActivePanelPath: array[0..1023] of AnsiChar;
     Client: Boolean;
     Servername: array[0..1023] of AnsiChar;
+    StartInTray: Boolean; // Appended to retain the original IPC field offsets.
+    Quit: Boolean;
   end;
 
 procedure ProcessCommandLineParams;
@@ -52,7 +54,7 @@ procedure ProcessCommandLineParams;
 var
   Option: AnsiChar = #0;
   OptionIndex: LongInt = 0;
-  Options: array[1..5] of TOption;
+  Options: array[1..7] of TOption;
   OptionUnknown: String;
 begin
   FillChar(Options, SizeOf(Options), #0);
@@ -80,6 +82,8 @@ begin
     Name:= 'no-splash';
   end;
   FillChar(CommandLineParams, SizeOf(TCommandLineParams), #0);
+  Options[6].Name := 'start-in-tray';
+  Options[7].Name := 'quit';
   repeat
     try
       Option:= GetLongOpts('L:l:R:r:P:p:TtCc', @Options[1], OptionIndex);
@@ -111,6 +115,18 @@ begin
             5:
               begin
                 CommandLineParams.NoSplash:= True;
+              end;
+            6:
+              begin
+                CommandLineParams.StartInTray := True;
+                CommandLineParams.NoSplash := True;
+                CommandLineParams.Client := True;
+              end;
+            7:
+              begin
+                CommandLineParams.Quit := True;
+                CommandLineParams.NoSplash := True;
+                CommandLineParams.Client := True;
               end;
           end;
         end;

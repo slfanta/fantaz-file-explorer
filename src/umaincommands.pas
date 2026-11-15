@@ -1901,7 +1901,7 @@ end;
 
 procedure TMainCommands.cm_Exit(const Params: array of string);
 begin
-  frmMain.Close; // application.Terminate not save settings.
+  frmMain.RequestQuit; // Explicit Quit saves settings and bypasses tray standby.
 end;
 
 procedure TMainCommands.cm_NewTab(const Params: array of string);

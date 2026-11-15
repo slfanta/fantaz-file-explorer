@@ -808,3 +808,49 @@ bookmark, menu, splitter and tab lifecycle regression also pass. Desktop
 Properties verification was stopped by the user with Escape; no completed
 visual/UI verification is claimed for that dialog. Tests do not modify other
 projects or the user's existing folder-optimization settings.
+
+### Resident tray process and quiet Windows startup
+
+On Windows, closing the Fantaz window now hides it to the existing tray icon
+and retains the process, loaded tabs, file views and caches. Opening Fantaz again
+or sending an external folder/file request reuses that instance, brings its
+window forward and preserves exact file selection. The tray's Open action and
+single/double-click restore the same window. **Quit Fantaz File Explorer** in the
+tray or main menu (also Alt+X) takes the normal full-save/confirmation/exit path.
+File operations continue while hidden. Preview playback/decoding is stopped when
+the main window hides and is not restarted by hidden selection updates.
+
+Options -> Behavior contains **Keep Fantaz running in the tray when its window
+is closed** and **Start Fantaz with Windows, quietly in the tray**. Resident mode
+is the Windows default and implies reuse of an existing instance. Startup is a
+per-user HKCU Run value named FantazFileExplorer; its command targets this copy's
+executable and configuration with `--client --no-splash --start-in-tray`. It does
+not require administrator rights or a service. Turning startup off removes only
+this value. The user requested startup registration for the stable installed
+copy; portable builds do not register themselves just by running.
+
+Quiet startup creates the application/tray without showing its main window.
+Duplicate quiet launches leave a running window/resident alone. `--quit` provides
+an explicit client exit for updates/testing and does not start a GUI if none is
+running. New flags are appended to the IPC record. Receivers accept the original
+record and bound all reads; senders check a native IPC-window capability property
+and keep the legacy payload for an older running build. This avoids overrunning
+an older receiver during a staged update. Windows session queries bypass standby,
+retain existing save prompts and do not leave a permanent quit flag if another
+app cancels sign-out. The actual session-end hook still saves/exits normally.
+
+The updater now says to Quit from the tray when waiting for the resident to exit.
+Its optional `-StartInTray` starts the installed copy quietly after the verified
+update. It preserves all settings and saved bookmarks.
+
+Validation: `tools/test-tray-resident.ps1` builds the actual app with isolated
+settings and a dedicated registry test key. It checks a real quiet command line,
+no visible startup window, tray availability, duplicate startup, ordinary warm
+launch via IPC, stable process/window/view identities across repeated close and
+tray reopen, tray double-click behavior, original IPC payload compatibility,
+exact file reveal/maximization, Behavior settings, per-user startup enable/remove
+and unrelated-value preservation, session-query behavior and explicit --quit.
+Warm client launch in the fixture took approximately 0.4-0.6 seconds, including
+client initialization. Automatic folder templates/manual fallback, stale replies,
+virtual sources and persistence regression tests also pass. No full Windows
+sign-out/reboot is performed by the tests.

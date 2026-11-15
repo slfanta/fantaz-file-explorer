@@ -744,6 +744,7 @@ type
     FCommands: TMainCommands;
     FInitializedView: Boolean;
     FStartupExternalLaunch: Boolean;
+    FQuitRequested, FSessionEnding: Boolean;
     FBookmarksPane: TBookmarksPane;
     FBookmarksSplitter: TSplitter;
     FMediaPreview: TMediaPreviewPane;
@@ -867,6 +868,8 @@ type
   public
     procedure RememberUserView(View: TFileView);
     procedure ToggleAutomaticViewSwitching;
+    procedure RequestQuit;
+    procedure StartInBackground;
     property AutomaticViewMode: TAutomaticViewMode read FAutomaticViewMode;
     constructor Create(TheOwner: TComponent); override;
     procedure AfterConstruction; override;
@@ -1175,7 +1178,8 @@ var
   HMMainForm: THMForm;
   I: Integer;
 begin
-  FStartupExternalLaunch := CommandLineParams.Client or HasCommandLinePath(CommandLineParams);
+  FStartupExternalLaunch := not CommandLineParams.StartInTray and
+    (CommandLineParams.Client or HasCommandLinePath(CommandLineParams));
   FRightPaneVisible := gConfig.GetValue(gConfig.RootNode, 'MainWindow/Panes/RightVisible', True);
   Application.OnException := @AppException;
   Application.OnActivate := @AppActivate;
@@ -1838,8 +1842,7 @@ end;
 
 procedure TfrmMain.miTrayIconExitClick(Sender: TObject);
 begin
-  RestoreFromTray;
-  Close;
+  RequestQuit;
 end;
 
 procedure TfrmMain.miTrayIconRestoreClick(Sender: TObject);
@@ -1987,6 +1990,13 @@ var
   Index: Integer;
   AForm: TfrmEditor;
 begin
+  if gKeepRunningInTray and not FQuitRequested and not FSessionEnding then
+  begin
+    HideToTray;
+    if gSaveConfiguration then ConfigSaveSettings(False);
+    CanClose := False;
+    Exit;
+  end;
   if OperationsManager.OperationsCount > 0 then
   begin
     CanClose := MessageDlg(rsMsgFileOperationsActive,
@@ -2468,17 +2478,7 @@ procedure TfrmMain.MainTrayIconClick(Sender: TObject);
 begin
   // Only react to clicks if the icon is not scheduled to be hidden.
   if not HidingTrayIcon then
-  begin
-    if WindowState = wsMinimized then
-    begin
-      RestoreFromTray;
-    end
-    else
-    begin
-      MinimizeWindow;
-      HideToTray;
-    end;
-  end;
+    RestoreFromTray;
 end;
 
 { TfrmMain.lblDriveInfoDblClick }
@@ -2638,6 +2638,7 @@ end;
 procedure TfrmMain.frmMainAfterShow(Sender: TObject);
 begin
   OnPaint := nil;
+  if HiddenToTray then Exit;
   if Assigned(ActiveFrame) then
     ActiveFrame.SetFocus
   else begin
@@ -5172,7 +5173,8 @@ end;
 
 procedure TfrmMain.FileViewPreviewChanged(FileView: TFileView; const AFile: TFile);
 begin
-  if not Assigned(FMediaPreview) or not FMediaPreview.Visible or (FileView <> ActiveFrame) then Exit;
+  if HiddenToTray or not Visible or not Assigned(FMediaPreview) or
+     not FMediaPreview.Visible or (FileView <> ActiveFrame) then Exit;
   if Assigned(AFile) and AFile.IsNameValid and not AFile.IsDirectory and
      not AFile.IsLinkToDirectory and FileView.FileSource.IsClass(TFileSystemFileSource) then
     FMediaPreview.PreviewFile(AFile.FullPath)
@@ -5184,7 +5186,8 @@ procedure TfrmMain.UpdateMediaPreview;
 var
   AFile: TFile;
 begin
-  if not Assigned(FMediaPreview) or not FMediaPreview.Visible or not Assigned(ActiveFrame) then Exit;
+  if HiddenToTray or not Visible or not Assigned(FMediaPreview) or
+     not FMediaPreview.Visible or not Assigned(ActiveFrame) then Exit;
   AFile := ActiveFrame.CloneActiveFile;
   try
     FileViewPreviewChanged(ActiveFrame, AFile);
@@ -6338,7 +6341,7 @@ begin
 {$ENDIF}
 
     UpdateHotDirIcons; // Preferable to be loaded even if not required in popupmenu *because* in the tree it's a must, especially when checking for missing directories
-    ShowTrayIcon(gAlwaysShowTrayIcon);
+    ShowTrayIcon(gAlwaysShowTrayIcon or gKeepRunningInTray or HiddenToTray);
     UpdateMainTitleBar;
 
     FInitializedView := True;
@@ -6475,6 +6478,13 @@ end;
 
 procedure TfrmMain.OnUniqueInstanceMessage(Sender: TObject; Params: TCommandLineParams);
 begin
+  if Params.Quit then
+  begin
+    RequestQuit;
+    Exit;
+  end;
+  // Repeated logon/startup launches must not unhide an existing resident.
+  if Params.StartInTray and not HasCommandLinePath(Params) then Exit;
   PresentExternalWindow;
   LoadTabsCommandLine(Params);
 end;
@@ -6800,6 +6810,23 @@ begin
   {$IFDEF MSWINDOWS}
   ActivateWindowMaximized(Handle);
   {$ENDIF}
+end;
+
+procedure TfrmMain.StartInBackground;
+begin
+  FStartupExternalLaunch := False;
+  HandleNeeded;
+  HideToTray;
+end;
+
+procedure TfrmMain.RequestQuit;
+begin
+  FQuitRequested := True;
+  try
+    Close;
+    // A cancelled operation/editor confirmation leaves the resident usable.
+    if not Application.Terminated and HiddenToTray then RestoreFromTray;
+  finally FQuitRequested := False; end;
 end;
 
 procedure TfrmMain.LoadTabs;
@@ -7389,15 +7416,18 @@ begin
   Hide;
   ShowTrayIcon(True);
   HiddenToTray := True;
+  if Assigned(FMediaPreview) then FMediaPreview.PreviewFile('');
 end;
 
 procedure TfrmMain.RestoreFromTray;
 begin
+  HiddenToTray := False;
   if lastWindowState=wsMaximized then  WindowState:=wsMaximized;
   ShowOnTop;
 
-  if not gAlwaysShowTrayIcon then
+  if not (gAlwaysShowTrayIcon or gKeepRunningInTray) then
     ShowTrayIcon(False);
+  UpdateMediaPreview;
 
   // After the main form is shown, restore the last active modal form if there was any.
 {$IF DEFINED(LCLGTK2) or DEFINED(LCLQT) or DEFINED(LCLQT5) or DEFINED(LCLQT6)}
@@ -7449,7 +7479,7 @@ end;
 
 procedure TfrmMain.HideTrayIconDelayed(Data: PtrInt);
 begin
-  MainTrayIcon.Visible := False;
+  MainTrayIcon.Visible := gAlwaysShowTrayIcon or gKeepRunningInTray or HiddenToTray;
   HidingTrayIcon := False;
 end;
 
@@ -7930,8 +7960,15 @@ procedure TfrmMain.AppQueryEndSession(var Cancel: Boolean);
 var
   CanClose: Boolean = True;
 begin
-  FormCloseQuery(Self, CanClose);
-  Cancel := not CanClose;
+  FSessionEnding := True;
+  try
+    FormCloseQuery(Self, CanClose);
+    Cancel := not CanClose;
+  finally
+    // Another application can cancel sign-out after our query has succeeded.
+    // Actual session completion already uses AppEndSession's save/exit path.
+    FSessionEnding := False;
+  end;
 end;
 
 {$IFDEF DARWIN}

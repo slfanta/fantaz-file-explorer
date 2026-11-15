@@ -409,6 +409,7 @@ var
   gZoomWithCtrlWheel: Boolean;
   gAlwaysShowTrayIcon: Boolean;
   gMinimizeToTray: Boolean;
+  gKeepRunningInTray: Boolean;
   gConfirmQuit: Boolean;
   gFileSizeFormat: TFileSizeFormat;
   gHeaderSizeFormat: TFileSizeFormat;
@@ -1872,6 +1873,7 @@ begin
   gConfirmQuit := False;
   gMinimizeToTray := False;
   gAlwaysShowTrayIcon := False;
+  gKeepRunningInTray := {$IFDEF MSWINDOWS}True{$ELSE}False{$ENDIF};
   gMouseSelectionEnabled := True;
   gMouseSelectionButton := 0;  // Left
   gMouseSingleClickStart := 0;
@@ -2845,6 +2847,7 @@ begin
       gConfirmQuit := GetValue(Node, 'ConfirmQuit', gConfirmQuit);
       gMinimizeToTray := GetValue(Node, 'MinimizeToTray', gMinimizeToTray);
       gAlwaysShowTrayIcon := GetValue(Node, 'AlwaysShowTrayIcon', gAlwaysShowTrayIcon);
+      gKeepRunningInTray := GetValue(Node, 'KeepRunningInTray', gKeepRunningInTray);
       gMouseSelectionEnabled := GetAttr(Node, 'Mouse/Selection/Enabled', gMouseSelectionEnabled);
       gMouseSelectionButton := GetValue(Node, 'Mouse/Selection/Button', gMouseSelectionButton);
       gMouseSingleClickStart := GetValue(Node, 'Mouse/SingleClickStart', gMouseSingleClickStart);
@@ -3594,6 +3597,7 @@ begin
     SetValue(Node, 'ConfirmQuit', gConfirmQuit);
     SetValue(Node, 'MinimizeToTray', gMinimizeToTray);
     SetValue(Node, 'AlwaysShowTrayIcon', gAlwaysShowTrayIcon);
+    SetValue(Node, 'KeepRunningInTray', gKeepRunningInTray);
     SubNode := FindNode(Node, 'Mouse', True);
     SetAttr(SubNode, 'Selection/Enabled', gMouseSelectionEnabled);
     SetValue(SubNode, 'Selection/Button', gMouseSelectionButton);

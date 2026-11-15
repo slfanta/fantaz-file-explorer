@@ -2602,7 +2602,7 @@ object frmMain: TfrmMain
     object actExit: TAction
       Tag = 16
       Category = 'Window'
-      Caption = 'E&xit'
+      Caption = '&Quit Fantaz File Explorer'
       HelpType = htKeyword
       OnExecute = actExecute
     end
@@ -3276,14 +3276,14 @@ object frmMain: TfrmMain
     left = 294
     top = 193
     object miTrayIconRestore: TMenuItem
-      Caption = 'Restore'
+      Caption = 'Open Fantaz File Explorer'
       OnClick = miTrayIconRestoreClick
     end
     object miLine8: TMenuItem
       Caption = '-'
     end
     object miTrayIconExit: TMenuItem
-      Caption = 'E&xit'
+      Caption = '&Quit Fantaz File Explorer'
       OnClick = miTrayIconExitClick
     end
   end

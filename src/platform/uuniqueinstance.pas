@@ -72,7 +72,7 @@ uses
   {$ELSEIF DEFINED(UNIX)}
   ipc, baseunix, uPipeServer,
   {$ENDIF}
-  Forms, StrUtils, FileUtil, uRegExprA, uGlobs, uDebug;
+  Forms, StrUtils, FileUtil, uRegExprA, uGlobs, uDebug, Math;
 
 {$IF DEFINED(DARWIN)}
 const
@@ -88,8 +88,12 @@ var
 begin
   if Assigned(FOnMessage) then
     begin
+      FillChar(Params, SizeOf(Params), 0);
       FServerIPC.MsgData.Seek(0, soFromBeginning);
-      FServerIPC.MsgData.ReadBuffer(Params, FServerIPC.MsgType);
+      // Accept the original record from older clients; appended flags default
+      // to false. Bound the copy so newer messages cannot overrun this record.
+      if FServerIPC.MsgData.Size < SizeOf(Params) - 2 * SizeOf(Boolean) then Exit;
+      FServerIPC.MsgData.ReadBuffer(Params, Min(FServerIPC.MsgData.Size, SizeOf(Params)));
       FOnMessage(Self, Params);
     end;
 end;
@@ -242,12 +246,14 @@ end;
 procedure TUniqueInstance.SendParams;
 var
   Stream: TMemoryStream = nil;
+  MessageSize: Integer;
   {$IF DEFINED(MSWINDOWS)}
   ServerWindow: HWND;
   ServerProcessId: Windows.DWORD;
   ServerWindowName: UnicodeString;
   {$ENDIF}
 begin
+  MessageSize := SizeOf(TCommandLineParams);
   CreateClient;
   FClientIPC.ServerID:= FInstanceName;
   if not FClientIPC.ServerRunning then
@@ -258,6 +264,15 @@ begin
   // sending its request. The IPC window belongs to that exact server instance.
   ServerWindowName := UTF8Decode(FInstanceName);
   ServerWindow := Windows.FindWindowW('FPCMsgWindowCls', PWideChar(ServerWindowName));
+  if (ServerWindow = 0) or
+     (Windows.GetPropW(ServerWindow, 'Fantaz.ResidentIPC.v1') = 0) then
+  begin
+    // An older installed build may still be running during an update. Its IPC
+    // receiver uses the message size as the destination-buffer size, so retain
+    // the original payload and do not send unsupported control actions.
+    if CommandLineParams.StartInTray or CommandLineParams.Quit then Exit;
+    Dec(MessageSize, 2 * SizeOf(Boolean));
+  end;
   if ServerWindow <> 0 then
   begin
     ServerProcessId := 0;
@@ -267,11 +282,11 @@ begin
   {$ENDIF}
 
   Stream:= TMemoryStream.Create;
-  Stream.WriteBuffer(CommandLineParams, SizeOf(TCommandLineParams));
+  Stream.WriteBuffer(CommandLineParams, MessageSize);
   try
     FClientIPC.Connect;
     Stream.Seek(0, soFromBeginning);
-    FClientIPC.SendMessage(SizeOf(TCommandLineParams), Stream);
+    FClientIPC.SendMessage(MessageSize, Stream);
   finally
     Stream.Free;
     FClientIPC.Disconnect;
@@ -279,11 +294,19 @@ begin
 end;
 
 procedure TUniqueInstance.RunListen;
+{$IFDEF MSWINDOWS}
+var ServerWindow: HWND; Name: UnicodeString;
+{$ENDIF}
 begin
   CreateServer;
   FServerIPC.ServerID:= FInstanceName;
   FServerIPC.Global:= True;
   FServerIPC.StartServer;
+  {$IFDEF MSWINDOWS}
+  Name := UTF8Decode(FInstanceName);
+  ServerWindow := Windows.FindWindowW('FPCMsgWindowCls', PWideChar(Name));
+  if ServerWindow <> 0 then Windows.SetPropW(ServerWindow, 'Fantaz.ResidentIPC.v1', 1);
+  {$ENDIF}
 end;
 
 procedure TUniqueInstance.StopListen;
@@ -444,7 +467,7 @@ end;
 
 function WantsToBeClient: Boolean;
 begin
-   Result := (gOnlyOneAppInstance or CommandLineParams.Client);
+   Result := (gOnlyOneAppInstance or gKeepRunningInTray or CommandLineParams.Client);
 end;
 
 

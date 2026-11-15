@@ -219,7 +219,7 @@ begin
     //         Functions with side effects are generally bad, so,
     //         new function was added to explicitly initialize instance.
     InitInstance;
-    if IsInstanceAllowed then
+    if IsInstanceAllowed and not CommandLineParams.Quit then
     begin
       if (log_start_shutdown in gLogOptions) then logWrite(rsMsgLogProgramStart + ' (' + GetCurrentUserName + '/' + GetComputerNetName + ')');
 
@@ -245,7 +245,10 @@ begin
       // in Application.CreateForm above.
       uKeyboard.HookKeyboardLayoutChanged;
 
-      frmMain.Show;
+      if CommandLineParams.StartInTray and not HasCommandLinePath(CommandLineParams) then
+        frmMain.StartInBackground
+      else
+        frmMain.Show;
       Application.ProcessMessages;
       Application.Run;
 

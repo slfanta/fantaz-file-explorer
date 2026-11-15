@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$Source,
     [string]$Destination = (Join-Path $env:LOCALAPPDATA 'Programs\DoubleCommander'),
-    [switch]$WaitForExit
+    [switch]$WaitForExit,
+    [switch]$StartInTray
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,8 +23,8 @@ function Write-UpdateStatus([string]$Status, [string]$Message) {
 try {
     while (@(Get-CimInstance Win32_Process -Filter "Name = 'doublecmd.exe'" |
             Where-Object { $_.ExecutablePath -eq $installedExe }).Count -gt 0) {
-        if (-not $WaitForExit) { throw 'Close the installed Fantaz File Explorer before applying the update.' }
-        Write-UpdateStatus 'waiting' 'The update will apply after the installed application exits.'
+        if (-not $WaitForExit) { throw 'Quit the installed Fantaz File Explorer from its tray menu before applying the update.' }
+        Write-UpdateStatus 'waiting' 'The update will apply after Fantaz exits. Use Quit Fantaz File Explorer in its tray menu.'
         Start-Sleep -Seconds 2
     }
     $backup = Join-Path $updateRoot ('backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -47,6 +48,10 @@ try {
         & $integrationScript -Action Upgrade -ApplicationDir $Destination
     }
     Write-UpdateStatus 'applied' "Installed application updated. Settings and bookmarks retained; backup: $backup"
+    if ($StartInTray) {
+        $arguments = '--client --no-splash --start-in-tray --config-dir="' + $settings + '"'
+        Start-Process -FilePath $installedExe -ArgumentList $arguments -WindowStyle Hidden
+    }
 } catch {
     Write-UpdateStatus 'failed' $_.Exception.Message
     throw
