@@ -61,7 +61,9 @@ var
   end;
 begin
   Result := nil;
-  FolderCommand := '"' + UTF8Decode(Application) + '" --client --no-splash -T "%1"';
+  // Native reveal requests deliver the selected child through IShellView after
+  // opening the parent. A plain shell command receives only the folder path.
+  FolderCommand := '"' + UTF8Decode(ExtractFilePath(Application)) + 'fantaz-shell.exe" "%1"';
   LaunchCommand := '"' + UTF8Decode(Application) + '" --client --no-splash';
   for FolderClass in ['Directory', 'Drive'] do
   begin
@@ -214,8 +216,10 @@ var
   Native: Boolean;
 begin
   RegisteredApplication := '';
+  Command := ValueString(ReadValue(FClassesPath + '\Directory\shell\DoubleCommander', 'Icon'));
+  if Command <> '' then RegisteredApplication := Command;
   Command := ValueString(ReadValue(FClassesPath + '\Directory\shell\DoubleCommander\command', ''));
-  if (Length(Command) > 1) and (Command[1] = '"') then
+  if (RegisteredApplication = '') and (Length(Command) > 1) and (Command[1] = '"') then
   begin
     QuoteEnd := Pos('"', Copy(Command, 2, MaxInt));
     if QuoteEnd > 0 then RegisteredApplication := Copy(Command, 2, QuoteEnd - 1);
@@ -246,6 +250,8 @@ var
 begin
   if ReplaceExplorer and not FileExists(UTF8Decode(Application)) then
     raise Exception.CreateFmt('Application not found: %s', [Application]);
+  if ReplaceExplorer and not FileExists(UTF8Decode(ExtractFilePath(Application) + 'fantaz-shell.exe')) then
+    raise Exception.Create('The native folder-opening helper is missing. Use a complete Fantaz portable package.');
   Items := Settings(Application);
   SetLength(Previous, Length(Items));
   // Read everything before the first change. Retain original value types/data.

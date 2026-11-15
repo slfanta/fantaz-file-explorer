@@ -144,6 +144,14 @@ try {
             Copy-Item -LiteralPath (Join-Path $BuildProducts $name) -Destination $packageRoot -Force
         }
     }
+    Invoke-BuildTool -Label 'native-shell-bridge' -Program 'powershell.exe' -Arguments @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        (Join-Path $repoRoot 'tools\build-shell-bridge.ps1'), '-OutputDirectory', $packageRoot)
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'src\platform\win\shellbridge\LICENSE.Files-MIT') `
+        -Destination (Join-Path $packageRoot 'LICENSE.shell-bridge.txt')
+    $integrationDir = Join-Path $packageRoot 'integration'
+    New-Item -ItemType Directory -Path $integrationDir -Force > $null
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'tools\set-default-file-manager.ps1') -Destination $integrationDir
     # Windows accepts small PNG-compressed ICO entries that Lazarus cannot
     # decode. Exercise TIcon against the actual shipping EXE before archiving.
     Invoke-BuildTool -Label 'validate-app-icon' -Program 'powershell.exe' -Arguments @(
@@ -154,7 +162,8 @@ try {
     New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
     [IO.File]::WriteAllBytes((Join-Path $settingsDir 'doublecmd.inf'), [byte[]]@())
 
-    $requiredFiles = @('doublecmd.exe', 'doublecmd.zdli', 'doublecmd.help', 'pinyin.tbl',
+    $requiredFiles = @('doublecmd.exe', 'fantaz-shell.exe', 'integration\set-default-file-manager.ps1',
+        'doublecmd.zdli', 'doublecmd.help', 'pinyin.tbl',
         'settings\doublecmd.inf', '7z.dll', 'unrar.dll', 'winpty-agent.exe',
         'plugins\wcx\base64\base64.wcx', 'plugins\wcx\rpm\rpm.wcx',
         'plugins\wcx\sevenzip\sevenzip.wcx', 'plugins\wcx\unrar\unrar.wcx',

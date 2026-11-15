@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Prepare', 'Enable', 'Restore', 'Status')]
+    [ValidateSet('Prepare', 'Enable', 'Restore', 'Status', 'Upgrade')]
     [string]$Action = 'Status',
     [string]$PortableSource = '',
     [string]$ApplicationDir = (Join-Path $env:LOCALAPPDATA 'Programs\DoubleCommander')
@@ -13,9 +13,10 @@ $stateFile = Join-Path $stateDir 'associations-before.json'
 $exe = Join-Path $ApplicationDir 'doublecmd.exe'
 $classesRoot = 'Software\Classes'
 $winEClass = 'CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}'
-# --client reuses the first instance, or starts it if none is running. -T by
-# itself only creates a tab within a newly launched, independent instance.
-$folderCommand = '"' + $exe + '" --client --no-splash -T "%1"'
+# The bridge preserves the selected child from native Windows reveal requests.
+# It launches Fantaz through --client and reuses the first instance.
+$shellBridge = Join-Path $ApplicationDir 'fantaz-shell.exe'
+$folderCommand = '"' + $shellBridge + '" "%1"'
 $launchCommand = '"' + $exe + '" --client --no-splash'
 $desired = [Collections.Generic.List[object]]::new()
 
@@ -51,6 +52,25 @@ namespace DoubleCommander {
         [DllImport("shell32.dll")]
         public static extern void SHChangeNotify(uint change, uint flags, IntPtr a, IntPtr b);
     }
+}
+
+if ($Action -eq 'Upgrade') {
+    # Migrate only this installation's complete previous registration. Never
+    # enable replacement after the user chose Windows or another file manager.
+    $legacyCommand = '"' + $exe + '" --client --no-splash -T "%1"'
+    foreach ($setting in $desired) {
+        $expected = $setting.Value
+        if ($expected -ceq $folderCommand) { $expected = $legacyCommand }
+        $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($setting.Path)
+        try {
+            if ($null -eq $key -or $key.GetValueNames() -notcontains $setting.Name -or
+                $key.GetValue($setting.Name) -cne $expected) {
+                Write-Output 'Folder manager registration retained; no legacy upgrade required.'
+                return
+            }
+        } finally { if ($null -ne $key) { $key.Dispose() } }
+    }
+    $Action = 'Enable'
 }
 '@
     }
@@ -104,6 +124,7 @@ if ($Action -eq 'Prepare' -or $Action -eq 'Enable') {
         }
     }
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Application not found: $exe" }
+    if (-not (Test-Path -LiteralPath $shellBridge -PathType Leaf)) { throw "Native folder-opening helper not found: $shellBridge" }
     if (-not (Test-Path -LiteralPath (Join-Path $ApplicationDir 'settings\doublecmd.inf'))) {
         throw 'Portable settings marker is missing.'
     }

@@ -89,7 +89,7 @@ begin
     Check(Backend.Status(Registered) = ersFantaz, 'Enabled status');
     Check(Registered = ParamStr(0), 'Registered application survives quoting');
     Check(Read('Directory\shell\open\command', '') =
-      '"' + ParamStr(0) + '" --client --no-splash -T "%1"', 'External folder launch arguments');
+      '"' + ExtractFilePath(ParamStr(0)) + 'fantaz-shell.exe" "%1"', 'Native reveal bridge receives the parent');
     Check(Read('Drive\shell\open\command', '') =
       Read('Directory\shell\open\command', ''), 'Drives use the same folder manager');
     Check(Read('Directory\shell\open\command', 'DelegateExecute') = '', 'Disable inherited delegate');

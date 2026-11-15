@@ -643,3 +643,54 @@ native control sizing/wrapping at two widths. Native apply reported 0 ms at the 
 local fixture. Rendered normal/narrow page bitmaps were inspected; direct desktop
 interaction was unavailable. The user's live default associations were not
 toggled for testing. The shipping portable also runs the existing app-icon test.
+
+### Native external reveal keeps the requested file selected
+
+Windows' `SHOpenFolderAndSelectItems` sends two separate pieces of information:
+opening the parent directory through its registered command, then selecting the
+child through a registered shell view. The previous plain executable command
+received only the parent path. A captured VS Code invocation confirmed that the
+filename was absent, so changing the file-pane focus alone could not fix it.
+
+The folder/drive registration now launches `fantaz-shell.exe`, a small statically
+linked native adapter shipped beside `doublecmd.exe`. It temporarily registers
+an `IWebBrowserApp` / `IShellView` with `IShellWindows`, opens Fantaz immediately
+using its existing `--client` IPC, and forwards the selected child as the full
+file path through the same IPC without creating a second tab. The adapter exits
+as soon as selection is delivered; an ordinary folder-open request expires its
+registration after 10 seconds. It uses a native message wait and a single expiry
+timer, with no permanent service, polling, Explorer injection or shell extension
+loaded into other applications. A cold app is allowed to reach input-idle before
+the follow-up selection is sent. Win+E still launches Fantaz directly.
+
+The COM adapter is adapted from Files Community's MIT-licensed `OpenInFolder`
+implementation, with its notice retained in source and the portable package.
+Source: https://github.com/files-community/Files/tree/main/src/Files.App.Launcher
+Build it with `tools/build-shell-bridge.ps1` and MinGW-w64 C++ (the local compiler
+is GCC 16.1). Portable packaging builds and checks the helper as a required file.
+Both the Options backend and integration script use the same new folder command.
+Visible product text uses **Fantaz File Explorer**; Double Commander refers to the
+upstream codebase, with existing executable names and integration IDs retained.
+
+A second bug affected repeated requests: selecting from the old same-directory
+list while an async reload was running consumed the selection request before
+the replacement list arrived. Selection now waits for that worker to publish its
+list, preserving the exact blue selection after loading and normal scrolling.
+
+Validation: `tools/test-shell-reveal.ps1` builds the actual Fantaz application and
+an isolated settings fixture with 241 files. It starts the real native bridge,
+uses the Windows shell API with the same absolute child PIDL form as Electron,
+and checks an EXE is selected (never executed), replaces the prior selection,
+scrolls into view, uses the fixed left pane despite a previously active right
+pane, and creates only one tab. It also checks ordinary folder contents and a
+fresh full-file tab. The bridge's own `--self-test <fixture-directory>` exercises
+the actual native shell view against `target.txt`. Both need desktop COM access;
+sandbox-denied COM or registry access is not a valid test pass. The replacement
+Options/rollback tests use a dedicated isolated registry root; defaults are not
+toggled for tests. Selection and scroll position are verified against the real
+file-view state; no desktop visual verification is claimed.
+
+The installed updater migrates a complete legacy registration belonging to that
+same installation after copying the helper. It leaves Windows defaults, other
+file managers, custom registrations and already-upgraded settings untouched. A
+portable copy can explicitly enable replacement through Options as before.

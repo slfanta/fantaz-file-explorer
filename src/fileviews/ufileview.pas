@@ -2133,6 +2133,10 @@ var
   I: Integer;
 begin
   if FRequestedSelectedFile = '' then Exit;
+  // A repeated reveal can reload the same directory. FFiles still holds the
+  // previous list until that worker publishes its result; selecting it now
+  // would clear the request before the replacement list receives the mark.
+  if GetCurrentWorkType = fvwtCreate then Exit;
   for I := 0 to FFiles.Count - 1 do
     if mbCompareFileNames(FFiles[I].FSFile.FullPath, FRequestedSelectedFile) then
     begin

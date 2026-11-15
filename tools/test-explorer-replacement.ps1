@@ -22,6 +22,8 @@ foreach ($item in Get-ChildItem -LiteralPath $PortableDirectory -Force) {
     if ($item.Name -in @('settings','cache','.update')) { continue }
     Copy-Item -LiteralPath $item.FullName -Destination $testApp -Recurse -Force
 }
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build-shell-bridge.ps1') -OutputDirectory $testApp
+if ($LASTEXITCODE -ne 0) { throw 'Native shell bridge build failed.' }
 $previousPath = $env:PATH
 Push-Location -LiteralPath $repoRoot
 try {

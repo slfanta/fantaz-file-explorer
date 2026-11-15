@@ -42,6 +42,10 @@ try {
         (Get-FileHash -LiteralPath (Join-Path $Source 'doublecmd.exe')).Hash) {
         throw 'Installed executable checksum verification failed.'
     }
+    $integrationScript = Join-Path $Destination 'integration\set-default-file-manager.ps1'
+    if (Test-Path -LiteralPath $integrationScript) {
+        & $integrationScript -Action Upgrade -ApplicationDir $Destination
+    }
     Write-UpdateStatus 'applied' "Installed application updated. Settings and bookmarks retained; backup: $backup"
 } catch {
     Write-UpdateStatus 'failed' $_.Exception.Message
