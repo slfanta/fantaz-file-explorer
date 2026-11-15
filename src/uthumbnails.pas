@@ -24,6 +24,8 @@ type
     FOwnerControl: TControl;
     FBitmap: TBitmap;
     FThumbBitmapSize: TSize;
+    FRequestedSize: TSize;
+    FCacheNamespace: String;
     FBackColor: TColor;
     FFileName: String;
     FThumbPath: String;
@@ -41,6 +43,10 @@ type
     function CreatePreview(const aFile: TFile): TBitmap;
     function CreatePreview(const FullPathToFile: String): TBitmap;
     function RemovePreview(const FullPathToFile: String): Boolean;
+    // Zero keeps the ordinary thumbnail preferences. Views can request an
+    // independent, stable decode size so zoom only rescales cached bitmaps.
+    property RequestedSize: TSize read FRequestedSize write FRequestedSize;
+    property CacheNamespace: String read FCacheNamespace write FCacheNamespace;
   public
     class procedure CompactCache;
     class function RegisterProvider(Provider: TCreatePreviewHandler): Integer;
@@ -68,7 +74,7 @@ end;
 
 function TThumbnailManager.GetPreviewFileName(const sFileName: String): String;
 begin
-  Result:= MD5Print(MD5String(sFileName));
+  Result:= MD5Print(MD5String(FCacheNamespace + sFileName));
 end;
 
 function TThumbnailManager.CreatePreviewImage(const Graphic: TGraphic): TBitmap;
@@ -225,8 +231,13 @@ begin
   Result:= nil;
   try
     factor:= findScaleFactorByControl(FOwnerControl);
-    FThumbBitmapSize.Width:= Round(gThumbSize.Width * factor);
-    FThumbBitmapSize.Height:= Round(gThumbSize.Height * factor);
+    if (FRequestedSize.cx > 0) and (FRequestedSize.cy > 0) then
+      FThumbBitmapSize := FRequestedSize
+    else
+    begin
+      FThumbBitmapSize.Width:= Round(gThumbSize.Width * factor);
+      FThumbBitmapSize.Height:= Round(gThumbSize.Height * factor);
+    end;
     Picture:= TPicture.Create;
     try
       sFullPathToFile:= aFile.FullPath;
@@ -395,4 +406,3 @@ begin
 end;
 
 end.
-

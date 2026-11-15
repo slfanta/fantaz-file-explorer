@@ -710,3 +710,56 @@ registration was migrated and all 23 values verified. A direct Windows
 SHOpenFolderAndSelectItems call through the registered handler, without starting
 the helper first, returned in 246 ms. The user confirmed the original external
 Open in Explorer action now opens promptly and selects the intended file.
+
+### Media collection view
+
+**Show -> Media collection** selects a separate thumbnail view built on the
+upstream thumbnail/grid/file model. It uses 16:9 poster boxes (300 logical pixels
+wide by default), a dark #181818 background, centered regular 9-point Segoe UI
+filenames, 18 pixels between image and caption, and 36 pixels between cards in
+successive rows. All geometry follows display DPI. Images retain their aspect
+ratio inside the landscape box; filenames are a single ellipsized line and hide
+the extension by default. Folders and the parent entry retain normal navigation.
+
+Ctrl+wheel up/down changes item width from 160 to 640 logical pixels in 32-pixel
+steps. High-resolution wheel deltas accumulate correctly; ordinary wheel scrolls
+and the existing Shift+wheel detailed-view gesture remain available. Selection
+and its scroll position survive sizing. Blue selection, keyboard navigation,
+file operations, context menus, drag/drop and box selection reuse the established
+file-view behavior; the row/column gaps count as empty space for box selection.
+
+`settings/media-collection.ini` is a readable style file with Layout, Font,
+Colors and Cache sections. It is shipped in portable builds and generated with
+safe defaults if missing from an existing settings directory. Choose the already
+active Show preset again to reload edits. Sizes are logical pixels (font Size is
+points), colors use #RRGGBB, and invalid dimensions are clamped. Each saved tab
+stores the distinct `media-collection` type and its current zoom in tabs.xml.
+The existing Small detailed default and ordinary thumbnail size preferences are
+independent. This PC restores the media view through the existing source-view
+backup/factory architecture.
+
+The view uses native/static previews through the existing thumbnail manager and
+its background workers. It requests only visible images plus the normal narrow
+prefetch range, with an independent cache namespace and a fixed 640x360 decode
+size. Zoom rescales these bitmaps rather than rereading media. Offscreen bitmap
+memory is trimmed around a configurable 48 MiB budget; the current visible page
+can exceed that budget for unusually large windows. Freed bitmap slots are reused
+and publication happens on the GUI thread to keep trimming and painting safe.
+There is no animation, media player, full-directory decoding or polling service.
+The first version follows the reference layout; previews come from available
+providers rather than building multi-frame contact sheets or decorative ratings.
+
+Switching to this view during an asynchronous folder load now starts that path's
+listing in the new view, rather than keeping the previous path's cloned list.
+
+Validation: `tools/test-media-collection.ps1` compiles the real app and generates
+200 benign landscape BMP fixtures in isolated settings/cache directories. It
+checks the five-column layout at 125% DPI, 16:9 bounds, typography and spacing,
+visible-only preview generation, native row-gap box selection, exact selection,
+Ctrl+wheel/high-resolution deltas, zoom bounds, narrow panes, independent ordinary
+thumbnail settings, cache pruning, clone/save/restore and live INI edits with
+malformed-value fallback. A cached zoom up/down pair reported 0 ms at the timer's
+resolution. The native grid renderer's generated landscape montage was inspected.
+The existing complete-app regression also passes for This PC, bookmark menus,
+explicit saves, both sidebars, 80-tab deferred layout and tab clone/activation.
+Native dark-menu pixel checks require the normal desktop appearance context.

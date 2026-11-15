@@ -41,7 +41,7 @@ type
   protected
     function getFileView: TFileView; virtual; abstract;
     function isMultiColumns: Boolean; virtual;
-    function MouseOnGrid(X, Y: LongInt): Boolean;
+    function MouseOnGrid(X, Y: LongInt): Boolean; virtual;
     procedure MouseToCellWithoutOutbound(X, Y: Integer; out ACol, ARow: Longint);
     function ConvertToDecorationRect(const drawingRect: TRect): TRect; virtual;
     function CellToIndex(ACol, ARow: Integer): Integer; virtual; abstract;

@@ -1427,6 +1427,9 @@ object frmMain: TfrmMain
       object mnuSmallDetailedView: TMenuItem
         Action = actSmallDetailedView
       end
+      object mnuMediaCollectionView: TMenuItem
+        Action = actMediaCollectionView
+      end
       object miLine33: TMenuItem
         Caption = '-'
       end
@@ -2356,6 +2359,15 @@ object frmMain: TfrmMain
       Caption = 'Small detailed view'
       GroupIndex = 6
       Hint = 'Small detailed view (Shift+wheel to resize)'
+      OnExecute = actExecute
+    end
+    object actMediaCollectionView: TAction
+      Tag = 1
+      Category = 'Active Panel'
+      AutoCheck = True
+      Caption = 'Media collection'
+      GroupIndex = 6
+      Hint = 'Media collection (Ctrl+wheel to resize)'
       OnExecute = actExecute
     end
     object actFlatView: TAction

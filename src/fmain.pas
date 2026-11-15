@@ -121,6 +121,7 @@ type
     actAddToBookmarks: TAction;
     actToggleBookmarksPane: TAction;
     actSmallDetailedView: TAction;
+    actMediaCollectionView: TAction;
     actChangeDirToHome: TAction;
     actCopyFileDetailsToClip: TAction;
     actFlatView: TAction;
@@ -297,6 +298,7 @@ type
     mnuThumbnailsView: TMenuItem;
     mnuColumnsView: TMenuItem;
     mnuSmallDetailedView: TMenuItem;
+    mnuMediaCollectionView: TMenuItem;
     mnuBriefView: TMenuItem;
     miLine33: TMenuItem;
     mnuAllOperStart: TMenuItem;
@@ -1007,7 +1009,7 @@ uses
   uLocalFileSource, uFileSystemFileSource, uSearchResultFileSource, uStashFileSource,
   uVfsModule, fViewOperations, uMultiListFileSource,
   uFileSourceOperationTypes, uFileSourceCopyOperation, uFileSourceMoveOperation,
-  uFileSourceProperty, uFileSourceExecuteOperation, uArchiveFileSource, uThumbFileView,
+  uFileSourceProperty, uFileSourceExecuteOperation, uArchiveFileSource, uThumbFileView, uMediaCollectionView,
   uShellExecute, fSymLink, fHardLink, uExceptions, uUniqueInstance, Clipbrd, ShellCtrls,
   uFileSourceOperationOptionsUI, uDebug, uHotkeyManager, uFileSourceUtil, uTempFileSystemFileSource,
   Laz2_XMLRead, DCOSUtils, DCStrUtils, fOptions, fOptionsFrame, fOptionsToolbar, uClassesEx,
@@ -5114,6 +5116,8 @@ begin
   end
   else if AFileView is TBriefFileView then
     actBriefView.Checked:= True
+  else if AFileView is TMediaCollectionView then
+    actMediaCollectionView.Checked := True
   else if AFileView is TThumbFileView then
     actThumbnailsView.Checked:= True;
   if Assigned(onFileViewUpdated) then
@@ -5596,7 +5600,9 @@ begin
     Result := TColumnsFileView.Create(Page, AConfig, ANode, FileViewFlags);
   end else if sType = 'brief' then begin
     Result := TBriefFileView.Create(Page, AConfig, ANode, FileViewFlags);
-  end else if sType = 'thumbnails' then
+  end else if sType = 'media-collection' then
+    Result := TMediaCollectionView.Create(Page, AConfig, ANode, FileViewFlags)
+  else if sType = 'thumbnails' then
     Result := TThumbFileView.Create(Page, AConfig, ANode, FileViewFlags)
   else begin
     DCDebug(rsMsgLogError + 'Invalid file view type "%s"', [sType]);
@@ -5736,6 +5742,7 @@ begin
               FileViewAutoSwitch(AFileView.FileSource, AFileView, cprAdd, AFileView.CurrentPath, True);
               Page.BackupColumnSet := PreviousColumnSet;
               if PreviousViewType = TBriefFileView.ClassName then Page.BackupViewClass := TBriefFileView
+              else if PreviousViewType = TMediaCollectionView.ClassName then Page.BackupViewClass := TMediaCollectionView
               else if PreviousViewType = TThumbFileView.ClassName then Page.BackupViewClass := TThumbFileView
               else Page.BackupViewClass := TColumnsFileView;
             end;

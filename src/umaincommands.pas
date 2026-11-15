@@ -250,6 +250,7 @@ type
    procedure cm_RightBriefView(const Params: array of string);
    procedure cm_ColumnsView(const Params: array of string);
    procedure cm_SmallDetailedView(const Params: array of string);
+   procedure cm_MediaCollectionView(const Params: array of string);
    procedure cm_AddToBookmarks(const Params: array of string);
    procedure cm_ToggleBookmarksPane(const Params: array of string);
    procedure cm_LeftColumnsView(const Params: array of string);
@@ -416,7 +417,7 @@ uses fOptionsPluginsBase, fOptionsPluginsDSX, fOptionsPluginsWCX,
      uFileSystemDeleteOperation, uFileSourceExecuteOperation, uSearchResultFileSource,
      uFileSourceOperationMessageBoxesUI, uFileSourceCalcChecksumOperation,
      uFileSourceCalcStatisticsOperation, uFileSource, uFileSourceProperty,
-     uVfsFileSource, uFileSourceUtil, uArchiveFileSourceUtil, uThumbFileView,
+     uVfsFileSource, uFileSourceUtil, uArchiveFileSourceUtil, uThumbFileView, uMediaCollectionView,
      uTempFileSystemFileSource, uFileProperty, uFileSourceSetFilePropertyOperation,
      uTrash, uFileSystemCopyOperation, fOptionsFileAssoc, fDeleteDlg,
      fViewOperations, uVfsModule, uMultiListFileSource, uExceptions, uFileProcs,
@@ -2490,6 +2491,23 @@ begin
     if Data < 0 then Exit;
   end;
   TColumnsFileView(frmMain.ActiveFrame).ZoomSmallDetailed(Data);
+end;
+
+procedure TMainCommands.cm_MediaCollectionView(const Params: array of string);
+var
+  Page: TFileViewPage;
+  View: TFileView;
+begin
+  if frmMain.ActiveFrame is TMediaCollectionView then
+    TMediaCollectionView(frmMain.ActiveFrame).ReloadStyle
+  else
+  begin
+    Page := TFileViewPage(frmMain.ActiveFrame.NotebookPage);
+    View := TMediaCollectionView.Create(Page, frmMain.ActiveFrame);
+    Page.FileView := View;
+  end;
+  frmMain.UpdateFileView;
+  frmMain.ActiveFrame.SetFocus;
 end;
 
 procedure TMainCommands.cm_LeftColumnsView(const Params: array of string);

@@ -5,7 +5,7 @@ unit uThumbFileView;
 interface
 
 uses
-  Classes, SysUtils, Controls, Grids, Types, DCXmlConfig, uFileSource, uOrderedFileView,
+  Classes, SysUtils, Controls, Grids, Graphics, Types, DCXmlConfig, uFileSource, uOrderedFileView,
   uDisplayFile, uFileViewWorker, uThumbnails, uFileView, uTypes,
   uFileViewWithMainCtrl, uFileViewWithGrid,
 {$IFDEF DARWIN}
@@ -28,6 +28,8 @@ type
     FAbortFileMethod: TAbortFileMethod;
     FFileSource: IFileSource;
     FBitmapList: TBitmapList;
+    FWorkingBitmap: TBitmap;
+    FNextBitmapSlot: Integer;
 
     {en
        Updates file in the file view with new data from FWorkerData.
@@ -55,7 +57,7 @@ type
   { TThumbDrawGrid }
 
   TThumbDrawGrid = class(TFileViewGrid)
-  private
+  protected
     FThumbSize: TSize;
     FMouseDownY: Integer;
     FThumbView: TThumbFileView;
@@ -84,12 +86,14 @@ type
   { TThumbFileView }
 
   TThumbFileView = class(TFileViewWithGrid)
-  private
+  protected
     FBitmapList: TBitmapList;
     FThumbnailManager: TThumbnailManager;
     procedure ThumbnailsRetrieverOnAbort(AStart: Integer; AList: TFPList);
     procedure ThumbnailsRetrieverOnUpdate(const UpdatedFile: TDisplayFile; const UserData: Pointer);
-    procedure dgPanelMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
+    procedure dgPanelMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean); virtual;
+    function ThumbnailsInBackground: Boolean; virtual;
+    procedure PrepareThumbnails; virtual;
   protected
     procedure CreateDefault(AOwner: TWinControl); override;
     procedure AfterChangePath; override;
@@ -112,20 +116,31 @@ type
 implementation
 
 uses
-  Forms, fMain, LCLIntf, LCLType, LMessages, Graphics, Math, StdCtrls, uFileSourceProperty,
+  Forms, fMain, LCLIntf, LCLType, LMessages, Math, StdCtrls, uFileSourceProperty,
   uGlobs, uPixMapManager;
 
 { TFileThumbnailsRetriever }
 
 procedure TFileThumbnailsRetriever.DoUpdateFile;
+var I: Integer;
 begin
+  // Publish and reuse bitmap slots on the GUI thread. A collection view can
+  // evict old previews without racing a background list.Add or paint callback.
+  if Assigned(FWorkingBitmap) then
+  begin
+    I := FNextBitmapSlot;
+    while (I < FBitmapList.Count) and Assigned(FBitmapList[I]) do Inc(I);
+    if I < FBitmapList.Count then FBitmapList[I] := FWorkingBitmap
+    else I := FBitmapList.Add(FWorkingBitmap);
+    FNextBitmapSlot := I + 1;
+    FWorkingFile.Tag := I;
+    FWorkingBitmap := nil;
+  end;
   if Assigned(FUpdateFileMethod) then
     FUpdateFileMethod(FWorkingFile, FWorkingUserData);
 end;
 
 procedure TFileThumbnailsRetriever.Execute;
-var
-  Bitmap: TBitmap;
 begin
   while (FIndex < FFileList.Count) and (Aborted = False) do
   begin
@@ -135,11 +150,7 @@ begin
     try
         if FWorkingFile.Tag < 0 then
         begin
-          Bitmap:= FThumbnailManager.CreatePreview(FWorkingFile.FSFile);
-          if Assigned(Bitmap) then
-          begin
-            FWorkingFile.Tag := FBitmapList.Add(Bitmap);
-          end;
+          FWorkingBitmap := FThumbnailManager.CreatePreview(FWorkingFile.FSFile);
         end;
 
       TThread.Synchronize(Thread, @DoUpdateFile);
@@ -170,6 +181,7 @@ end;
 
 destructor TFileThumbnailsRetriever.Destroy;
 begin
+  FWorkingBitmap.Free;
   FFileList.Free;
   inherited Destroy;
 end;
@@ -716,9 +728,10 @@ begin
 
   if fspDirectAccess in FileSource.Properties then
   begin
+    PrepareThumbnails;
     VisibleFiles := GetVisibleFilesIndexes;
 
-    if not gListFilesInThread then
+    if not ThumbnailsInBackground then
     begin
       for i := VisibleFiles.First to VisibleFiles.Last do
       begin
@@ -770,6 +783,15 @@ begin
     end;
   end;
   inherited EnsureDisplayProperties;
+end;
+
+function TThumbFileView.ThumbnailsInBackground: Boolean;
+begin
+  Result := gListFilesInThread;
+end;
+
+procedure TThumbFileView.PrepareThumbnails;
+begin
 end;
 
 function TThumbFileView.GetFileViewGridClass: TFileViewGridClass;
@@ -914,4 +936,3 @@ begin
 end;
 
 end.
-

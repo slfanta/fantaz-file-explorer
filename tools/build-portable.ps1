@@ -161,6 +161,7 @@ try {
     $settingsDir = Join-Path $packageRoot 'settings'
     New-Item -ItemType Directory -Path $settingsDir -Force | Out-Null
     [IO.File]::WriteAllBytes((Join-Path $settingsDir 'doublecmd.inf'), [byte[]]@())
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'install\media-collection.ini') -Destination $settingsDir
 
     $requiredFiles = @('doublecmd.exe', 'fantaz-shell.exe', 'integration\set-default-file-manager.ps1',
         'doublecmd.zdli', 'doublecmd.help', 'pinyin.tbl',
