@@ -694,3 +694,19 @@ The installed updater migrates a complete legacy registration belonging to that
 same installation after copying the helper. It leaves Windows defaults, other
 file managers, custom registrations and already-upgraded settings untouched. A
 portable copy can explicitly enable replacement through Options as before.
+
+### Correct the installed shell-registration migration
+
+The Upgrade block had accidentally been inserted inside the C# Add-Type here
+string. PowerShell syntax checks passed, but Upgrade executed nothing and left
+the old folder-only command registered. The native bridge tests had prestarted
+it explicitly, so they did not catch this deployment failure. The block now
+executes at the script top level, and shell change notification is asynchronous.
+
+`tools/test-integration-script.ps1` verifies the action is executable at the top
+level, compiles the actual C# notification definition and checks the unregistered
+application guard emits its expected result. The real user's existing Fantaz
+registration was migrated and all 23 values verified. A direct Windows
+SHOpenFolderAndSelectItems call through the registered handler, without starting
+the helper first, returned in 246 ms. The user confirmed the original external
+Open in Explorer action now opens promptly and selects the intended file.

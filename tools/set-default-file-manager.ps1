@@ -54,6 +54,12 @@ namespace DoubleCommander {
     }
 }
 
+
+'@
+    }
+    [DoubleCommander.AssociationNotification]::SHChangeNotify(0x08000000, 0x2000, [IntPtr]::Zero, [IntPtr]::Zero)
+}
+
 if ($Action -eq 'Upgrade') {
     # Migrate only this installation's complete previous registration. Never
     # enable replacement after the user chose Windows or another file manager.
@@ -71,10 +77,6 @@ if ($Action -eq 'Upgrade') {
         } finally { if ($null -ne $key) { $key.Dispose() } }
     }
     $Action = 'Enable'
-}
-'@
-    }
-    [DoubleCommander.AssociationNotification]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)
 }
 
 if ($Action -eq 'Prepare' -or $Action -eq 'Enable') {
