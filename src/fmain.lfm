@@ -1430,6 +1430,9 @@ object frmMain: TfrmMain
       object mnuMediaCollectionView: TMenuItem
         Action = actMediaCollectionView
       end
+      object mnuAutomaticViewSwitching: TMenuItem
+        Action = actAutomaticViewSwitching
+      end
       object miLine33: TMenuItem
         Caption = '-'
       end
@@ -2368,6 +2371,13 @@ object frmMain: TfrmMain
       Caption = 'Media collection'
       GroupIndex = 6
       Hint = 'Media collection (Ctrl+wheel to resize)'
+      OnExecute = actExecute
+    end
+    object actAutomaticViewSwitching: TAction
+      Tag = 1
+      Category = 'Active Panel'
+      Caption = 'Automatic view switching'
+      Hint = 'Use Media collection for folders optimized for pictures or videos'
       OnExecute = actExecute
     end
     object actFlatView: TAction

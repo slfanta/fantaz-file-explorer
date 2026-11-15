@@ -251,6 +251,7 @@ type
    procedure cm_ColumnsView(const Params: array of string);
    procedure cm_SmallDetailedView(const Params: array of string);
    procedure cm_MediaCollectionView(const Params: array of string);
+   procedure cm_AutomaticViewSwitching(const Params: array of string);
    procedure cm_AddToBookmarks(const Params: array of string);
    procedure cm_ToggleBookmarksPane(const Params: array of string);
    procedure cm_LeftColumnsView(const Params: array of string);
@@ -2399,6 +2400,7 @@ begin
     aFileView:= TBriefFileView.Create(ActiveNotebook.ActivePage, ActiveFrame);
     ActiveNotebook.ActivePage.FileView:= aFileView;
     ActiveFrame.SetFocus;
+    RememberUserView(ActiveFrame);
   end;
 end;
 
@@ -2410,6 +2412,7 @@ begin
   begin
     aFileView:= TBriefFileView.Create(LeftTabs.ActivePage, FrameLeft);
     LeftTabs.ActivePage.FileView:= aFileView;
+    RememberUserView(FrameLeft);
   end;
 end;
 
@@ -2421,6 +2424,7 @@ begin
   begin
     aFileView:= TBriefFileView.Create(RightTabs.ActivePage, FrameRight);
     RightTabs.ActivePage.FileView:= aFileView;
+    RememberUserView(FrameRight);
   end;
 end;
 
@@ -2441,6 +2445,7 @@ begin
       ActiveNotebook.ActivePage.FileView:= aFileView;
       ActiveFrame.SetFocus;
     end;
+    RememberUserView(ActiveFrame);
   end;
 end;
 
@@ -2481,6 +2486,7 @@ begin
   if not (frmMain.ActiveFrame is TColumnsFileView) then cm_ColumnsView([]);
   TColumnsFileView(frmMain.ActiveFrame).ApplySmallDetailed;
   frmMain.ActiveFrame.SetFocus;
+  frmMain.RememberUserView(frmMain.ActiveFrame);
 end;
 
 procedure TMainCommands.QueueDetailedZoom(Data: PtrInt);
@@ -2491,6 +2497,7 @@ begin
     if Data < 0 then Exit;
   end;
   TColumnsFileView(frmMain.ActiveFrame).ZoomSmallDetailed(Data);
+  frmMain.RememberUserView(frmMain.ActiveFrame);
 end;
 
 procedure TMainCommands.cm_MediaCollectionView(const Params: array of string);
@@ -2508,6 +2515,12 @@ begin
   end;
   frmMain.UpdateFileView;
   frmMain.ActiveFrame.SetFocus;
+  frmMain.RememberUserView(frmMain.ActiveFrame);
+end;
+
+procedure TMainCommands.cm_AutomaticViewSwitching(const Params: array of string);
+begin
+  frmMain.ToggleAutomaticViewSwitching;
 end;
 
 procedure TMainCommands.cm_LeftColumnsView(const Params: array of string);
@@ -2524,6 +2537,7 @@ begin
       aFileView:= TColumnsFileView.Create(LeftTabs.ActivePage, FrameLeft, AParam);
       LeftTabs.ActivePage.FileView:= aFileView;
     end;
+    RememberUserView(FrameLeft);
   end;
 end;
 
@@ -2541,6 +2555,7 @@ begin
       aFileView:= TColumnsFileView.Create(RightTabs.ActivePage, FrameRight, AParam);
       RightTabs.ActivePage.FileView:= aFileView;
     end;
+    RememberUserView(FrameRight);
   end;
 end;
 
@@ -2568,6 +2583,7 @@ begin
       aFileView:= TColumnsFileView.Create(WorkingNotebook.ActivePage, WorkingFileView, WorkingNotebook.ActivePage.BackupColumnSet);
   end;
   WorkingNotebook.ActivePage.FileView:= aFileView;
+  frmMain.RememberUserView(aFileView);
 end;
 
 procedure TMainCommands.cm_ThumbnailsView(const Params: array of string);

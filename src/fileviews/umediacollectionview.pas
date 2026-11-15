@@ -54,6 +54,7 @@ type
     procedure CloneTo(FileView: TFileView); override;
     function Clone(NewParent: TWinControl): TMediaCollectionView; override;
     procedure Zoom(Steps: Integer);
+    procedure SetItemWidth(Value: Integer);
     procedure ReloadStyle;
     function CachedBitmapBytes: Int64;
     property Style: TMediaCollectionStyle read FStyle;
@@ -321,9 +322,14 @@ begin
 end;
 
 procedure TMediaCollectionView.Zoom(Steps: Integer);
+begin
+  SetItemWidth(FItemWidth + Steps * FStyle.ZoomStep);
+end;
+
+procedure TMediaCollectionView.SetItemWidth(Value: Integer);
 var Index, NewWidth: Integer;
 begin
-  NewWidth := EnsureRange(FItemWidth + Steps * FStyle.ZoomStep, FStyle.MinimumWidth, FStyle.MaximumWidth);
+  NewWidth := EnsureRange(Value, FStyle.MinimumWidth, FStyle.MaximumWidth);
   if NewWidth = FItemWidth then Exit;
   Index := GetActiveFileIndex;
   FItemWidth := NewWidth;

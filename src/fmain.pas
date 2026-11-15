@@ -60,7 +60,7 @@ uses
   , uDarwinApplication
   , uDarwinFileView
   {$ENDIF}
-  , Types, LMessages, uBookmarksPane, uMediaPreviewPane;
+  , Types, LMessages, uBookmarksPane, uMediaPreviewPane, uAutomaticViewMode;
 
 type
 
@@ -122,6 +122,7 @@ type
     actToggleBookmarksPane: TAction;
     actSmallDetailedView: TAction;
     actMediaCollectionView: TAction;
+    actAutomaticViewSwitching: TAction;
     actChangeDirToHome: TAction;
     actCopyFileDetailsToClip: TAction;
     actFlatView: TAction;
@@ -299,6 +300,7 @@ type
     mnuColumnsView: TMenuItem;
     mnuSmallDetailedView: TMenuItem;
     mnuMediaCollectionView: TMenuItem;
+    mnuAutomaticViewSwitching: TMenuItem;
     mnuBriefView: TMenuItem;
     miLine33: TMenuItem;
     mnuAllOperStart: TMenuItem;
@@ -730,6 +732,7 @@ type
 {$ENDIF}
   private
     { Private declarations }
+    FAutomaticViewMode: TAutomaticViewMode;
     FMainSplitterPos: Double;
     PanelSelected: TFilePanelSelect;
     DrivesList : TDrivesList;
@@ -798,6 +801,7 @@ type
     FDelayedEventCtr: Integer;
     FDelayedWMMove, FDelayedWMSize: Boolean;
 
+    procedure AutomaticViewChanged(View: TFileView);
     procedure DelayedEvent(Data: PtrInt);
 
     procedure CheckCommandLine(ShiftEx: TShiftState; var Key: Word);
@@ -861,6 +865,9 @@ type
     procedure WMSize(var message: TLMSize); message LM_Size;
 
   public
+    procedure RememberUserView(View: TFileView);
+    procedure ToggleAutomaticViewSwitching;
+    property AutomaticViewMode: TAutomaticViewMode read FAutomaticViewMode;
     constructor Create(TheOwner: TComponent); override;
     procedure AfterConstruction; override;
     Function ActiveFrame: TFileView;  // get Active frame
@@ -1389,6 +1396,11 @@ begin
     FMainToolBarDropTarget:= TDragDropTargetHelper.Create(MainToolBar);
     FMiddleToolBarDropTarget:= TDragDropTargetHelper.Create(MiddleToolBar);
   end;
+  FAutomaticViewMode := TAutomaticViewMode.Create(Self, gConfig);
+  FAutomaticViewMode.OnChanged := @AutomaticViewChanged;
+  actAutomaticViewSwitching.Checked := FAutomaticViewMode.Enabled;
+  FAutomaticViewMode.Schedule(FrameLeft);
+  FAutomaticViewMode.Schedule(FrameRight);
 end;
 
 procedure TfrmMain.btnLeftClick(Sender: TObject);
@@ -1932,6 +1944,7 @@ end;
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
   DCDebug('Destroying main form');
+  FreeAndNil(FAutomaticViewMode);
   FreeAndNil(FMediaPreview);
   if Assigned(FBookmarksPane) then
   try
@@ -4982,6 +4995,7 @@ var
   Page: TFileViewPage;
   ANoteBook : TFileViewNotebook;
 begin
+  if Assigned(FAutomaticViewMode) then FAutomaticViewMode.Schedule(FileView, True);
   if FileView.NotebookPage is TFileViewPage then
     begin
       Page := FileView.NotebookPage as TFileViewPage;
@@ -5067,6 +5081,27 @@ begin
     end;
   UpdateFileView;
   UpdateMediaPreview;
+  if Assigned(FAutomaticViewMode) then FAutomaticViewMode.Schedule(FileView);
+end;
+
+procedure TfrmMain.AutomaticViewChanged(View: TFileView);
+begin
+  if View = ActiveFrame then UpdateFileView;
+  UpdateMediaPreview;
+end;
+
+procedure TfrmMain.RememberUserView(View: TFileView);
+begin
+  if Assigned(FAutomaticViewMode) then FAutomaticViewMode.RememberManual(View);
+end;
+
+procedure TfrmMain.ToggleAutomaticViewSwitching;
+begin
+  if not Assigned(FAutomaticViewMode) then Exit;
+  FAutomaticViewMode.SetEnabled(not FAutomaticViewMode.Enabled);
+  actAutomaticViewSwitching.Checked := FAutomaticViewMode.Enabled;
+  FAutomaticViewMode.Schedule(FrameLeft, True);
+  FAutomaticViewMode.Schedule(FrameRight, True);
 end;
 
 procedure TfrmMain.FileViewFilesChanged(FileView: TFileView);

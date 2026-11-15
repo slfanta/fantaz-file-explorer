@@ -763,3 +763,48 @@ resolution. The native grid renderer's generated landscape montage was inspected
 The existing complete-app regression also passes for This PC, bookmark menus,
 explicit saves, both sidebars, 80-tab deferred layout and tab clone/activation.
 Native dark-menu pixel checks require the normal desktop appearance context.
+
+### Conditional view switching from Windows folder optimization
+
+**Show -> Automatic view switching** is an opt-in check item in the view section.
+When enabled, filesystem folders explicitly optimized for **Pictures** or
+**Videos** use Media collection. General items, Documents, Music and unspecified
+folders use the most recent manually selected view. A manually selected Media
+collection view can itself be that fallback. Selecting a view manually wins for
+the current folder; subsequent navigation resumes the rules. Disabling restores
+the manual fallback for automatically adapted visible folders and stops probing.
+The check state and manual view type, column set, compact font size and media
+width are stored under AutoView in doublecmd.xml using the existing config save.
+
+The code is split into `uFolderViewPolicy` (folder-template metadata and worker)
+and `uAutomaticViewMode` (manual preference, per-tab requests, lifecycle and view
+selection). Main-form hooks schedule checks after navigation/activation, and
+explicit view commands record manual intent. Automatic choices never call those
+commands. This PC and other file-source-owned layouts keep precedence and use
+the existing source-view restore architecture independently of this policy.
+
+The Windows reader checks the explicit `[ViewState] FolderType` in desktop.ini,
+including UTF-16 files, with a 64 KiB input cap. It does not guess from media
+counts, scan folder contents, run shell extensions, change Windows optimization
+settings or write folder metadata. Unset, unreadable and unknown templates keep
+the manual fallback. One worker reads metadata off the UI thread with a bounded
+128-entry/two-second cache and bounded request/result buffers. Generation tokens
+invalidate replies after navigation, manual choices, disabling or tab removal.
+The native timer runs only while results or view work are pending; the worker
+sleeps when idle. Shutdown signals the independent worker without waiting for
+slow storage. Replacement is deferred while the existing file view is working,
+so a thumbnail decoder cannot stall the UI during an automatic transition.
+
+Validation: `tools/test-automatic-view.ps1` builds the actual application with
+isolated template folders/settings. Checks cover ANSI/UTF-16 Pictures/Videos,
+General/Document/Music/unset behavior, opt-in state, Show toggle, immediate manual
+overrides, detailed font restoration, Brief and Media collection fallbacks,
+both panes, rapid-navigation stale results, closing a pending tab, This PC,
+background request/shutdown latency and real on-disk preference reload. An
+external full-file request retains its exact selection across the automatic
+view switch. Measured local folder transitions were approximately 30-170 ms.
+Media collection layout/zoom/cache/persistence and the existing 80-tab This PC,
+bookmark, menu, splitter and tab lifecycle regression also pass. Desktop
+Properties verification was stopped by the user with Escape; no completed
+visual/UI verification is claimed for that dialog. Tests do not modify other
+projects or the user's existing folder-optimization settings.
