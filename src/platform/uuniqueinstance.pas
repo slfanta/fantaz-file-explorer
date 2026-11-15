@@ -20,6 +20,8 @@ type
     FServerIPC: TSimpleIPCServer;
     FClientIPC: TSimpleIPCClient;
     FOnMessage: TOnUniqueInstanceMessage;
+    FReady: Boolean;
+    FPendingParams: array of TCommandLineParams;
     FServernameByUser: String;
     {$IF DEFINED(UNIX)}
     FMyProgramCreateSemaphore:Boolean;
@@ -41,6 +43,7 @@ type
     procedure SendParams;
 
     procedure RunListen;
+    procedure MarkReady;
     procedure StopListen;
     function isAnotherDCRunningWhileIamTerminating:boolean;
 
@@ -85,17 +88,40 @@ const
 procedure TUniqueInstance.OnNative(Sender: TObject);
 var
   Params: TCommandLineParams;
+  N: Integer;
 begin
+  FillChar(Params, SizeOf(Params), 0);
+  FServerIPC.MsgData.Seek(0, soFromBeginning);
+  // Accept the original record from older clients; appended flags default
+  // to false. Bound the copy so newer messages cannot overrun this record.
+  if FServerIPC.MsgData.Size < SizeOf(Params) - 2 * SizeOf(Boolean) then Exit;
+  FServerIPC.MsgData.ReadBuffer(Params, Min(FServerIPC.MsgData.Size, SizeOf(Params)));
+  if FReady and Assigned(FOnMessage) then FOnMessage(Self, Params)
+  else
+  begin
+    N := Length(FPendingParams);
+    if N >= 64 then N := 63;
+    SetLength(FPendingParams, N + 1);
+    FPendingParams[N] := Params;
+  end;
+end;
+
+procedure TUniqueInstance.MarkReady;
+var
+  I: Integer;
+  Pending: array of TCommandLineParams;
+  {$IFDEF MSWINDOWS}ServerWindow: HWND; Name: UnicodeString;{$ENDIF}
+begin
+  FReady := True;
+  {$IFDEF MSWINDOWS}
+  Name := UTF8Decode(FInstanceName);
+  ServerWindow := Windows.FindWindowW('FPCMsgWindowCls', PWideChar(Name));
+  if ServerWindow <> 0 then Windows.SetPropW(ServerWindow, 'Fantaz.ResidentReady.v1', 1);
+  {$ENDIF}
+  Pending := FPendingParams;
+  FPendingParams := nil;
   if Assigned(FOnMessage) then
-    begin
-      FillChar(Params, SizeOf(Params), 0);
-      FServerIPC.MsgData.Seek(0, soFromBeginning);
-      // Accept the original record from older clients; appended flags default
-      // to false. Bound the copy so newer messages cannot overrun this record.
-      if FServerIPC.MsgData.Size < SizeOf(Params) - 2 * SizeOf(Boolean) then Exit;
-      FServerIPC.MsgData.ReadBuffer(Params, Min(FServerIPC.MsgData.Size, SizeOf(Params)));
-      FOnMessage(Self, Params);
-    end;
+    for I := 0 to High(Pending) do FOnMessage(Self, Pending[I]);
 end;
 
 procedure TUniqueInstance.OnMessageQueued(Sender: TObject);

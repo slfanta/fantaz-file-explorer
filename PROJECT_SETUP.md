@@ -854,3 +854,15 @@ Warm client launch in the fixture took approximately 0.4-0.6 seconds, including
 client initialization. Automatic folder templates/manual fallback, stale replies,
 virtual sources and persistence regression tests also pass. No full Windows
 sign-out/reboot is performed by the tests.
+
+### Retain client requests received during initialization
+
+The shipping resident smoke check exposed an initialization race: Windows input
+idle can happen before Fantaz finishes building its views/command handler. IPC
+now retains a bounded queue of early commands even if no handler exists yet,
+and delivers them only after the startup path explicitly marks the app ready.
+A separate native window property identifies that readiness for verification.
+A regression starts a separate IPC server, sends a file request before assigning
+its handler, then checks it is delivered exactly once after MarkReady. All
+resident startup, legacy payload, close/reopen, file selection and Quit checks
+pass with this lifecycle gate.

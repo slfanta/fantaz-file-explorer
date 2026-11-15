@@ -13,7 +13,19 @@ uses
   fMain, uGlobs, uGlobsPaths, uCmdLineParams, uUniqueInstance,
   uWindowsStartup, uFile, uFileView, fOptionsFrame, fOptionsBehavior;
 
-type TViewAccess = class(TFileView);
+type
+  TViewAccess = class(TFileView);
+  TReadinessSink = class
+    Calls: Integer;
+    LastPath: String;
+    procedure Receive(Sender: TObject; Params: TCommandLineParams);
+  end;
+
+procedure TReadinessSink.Receive(Sender: TObject; Params: TCommandLineParams);
+begin
+  Inc(Calls);
+  LastPath := Params.ActivePanelPath;
+end;
 
 procedure Check(Value: Boolean; const Message: String);
 begin
@@ -48,6 +60,9 @@ var
   Options: TfrmOptionsBehavior;
   Host: TForm;
   CanClose, CancelSession: Boolean;
+  ReadinessServer: TUniqueInstance;
+  Sink: TReadinessSink;
+  ReadinessName: String;
   procedure SendClient(Background, Quit, FileTarget, ExplicitClient: Boolean);
   begin
     Client := TProcess.Create(nil);
@@ -82,6 +97,35 @@ begin
   OriginalView := frmMain.FrameLeft;
   PumpFor(200);
   Check(not frmMain.Visible and not Application.Terminated, 'Queued startup work leaves the resident hidden and alive');
+
+  ReadinessName := 'fantaz-readiness-test-' + IntToStr(ProcessId);
+  ReadinessServer := TUniqueInstance.Create(ReadinessName, '');
+  Sink := TReadinessSink.Create;
+  IPC := TSimpleIPCClient.Create(nil);
+  Data := TMemoryStream.Create;
+  try
+    ReadinessServer.RunListen;
+    IPC.ServerID := ReadinessName;
+    IPC.Connect;
+    FillChar(Legacy, SizeOf(Legacy), 0);
+    Legacy.ActivePanelPath := 'early-startup-item.txt';
+    Data.WriteBuffer(Legacy, SizeOf(Legacy));
+    Data.Position := 0;
+    IPC.SendMessage(Data.Size, Data);
+    PumpFor(50);
+    ReadinessServer.OnMessage := @Sink.Receive;
+    Check(Sink.Calls = 0, 'Startup requests wait until application readiness');
+    ReadinessServer.MarkReady;
+    Check((Sink.Calls = 1) and (Sink.LastPath = 'early-startup-item.txt'),
+      'Request received before the handler existed is delivered exactly once');
+    PumpFor(30);
+    Check(Sink.Calls = 1, 'Retained startup request is not duplicated');
+  finally
+    Data.Free;
+    IPC.Free;
+    ReadinessServer.Free;
+    Sink.Free;
+  end;
 
   TestKey := 'Software\FantazIntegrationTests\Startup-' + IntToStr(ProcessId);
   Reg := TRegistry.Create(KEY_ALL_ACCESS);

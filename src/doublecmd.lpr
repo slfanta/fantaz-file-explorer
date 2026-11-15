@@ -249,6 +249,7 @@ begin
         frmMain.StartInBackground
       else
         frmMain.Show;
+      UniqueInstance.MarkReady;
       Application.ProcessMessages;
       Application.Run;
 
