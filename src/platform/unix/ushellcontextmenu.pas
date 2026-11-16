@@ -1035,6 +1035,13 @@ begin
       Self.Items.Add(miSortBy);
 
       mi:=TMenuItem.Create(miSortBy);
+      mi.Action := frmMain.actSortByNameAscending;
+      miSortBy.Add(mi);
+      mi:=TMenuItem.Create(miSortBy);
+      mi.Action := frmMain.actSortByNameDescending;
+      miSortBy.Add(mi);
+
+      mi:=TMenuItem.Create(miSortBy);
       mi.Action := frmMain.actSortByName;
       miSortBy.Add(mi);
 

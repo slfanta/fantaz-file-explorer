@@ -384,6 +384,8 @@ begin
 
     AddOrUpdateSorting(NewSorting, SortFunctions, SortingDirection);
     SetSorting(NewSorting);
+    if Assigned(frmMain.AutomaticViewMode) then frmMain.AutomaticViewMode.RememberSort(Self);
+    frmMain.UpdateFileView;
   end;
 end;
 

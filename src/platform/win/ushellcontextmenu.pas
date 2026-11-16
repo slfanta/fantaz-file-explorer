@@ -30,7 +30,7 @@ interface
 
 uses
   Classes, SysUtils, Controls, Menus, uFile, Windows, ComObj, ShlObj, ActiveX,
-  JwaShlGuid, uGlobs, uShlObjAdditional;
+  JwaShlGuid, uGlobs, uShlObjAdditional, uExts;
 
 const
   sCmdVerbOpen = 'open';
@@ -74,15 +74,16 @@ type
 
   procedure PasteFromClipboard(Parent: HWND; const Path: String);
   function GetShellContextMenu(Handle: HWND; Files: TFiles; Background: boolean): IContextMenu;
+  function CreateSortBySubMenu(Actions: TExtActionList): HMENU;
 
 implementation
 
 uses
   graphtype, intfgraphics, Graphics, uPixMapManager, Dialogs, uLng, uMyWindows,
   uShellExecute, fMain, uDCUtils, uFormCommands, DCOSUtils, uOSUtils, uShowMsg,
-  uExts, uFileSystemFileSource, DCConvertEncoding, LazUTF8, uOSForms, uGraphics,
+  uFileSystemFileSource, DCConvertEncoding, LazUTF8, uOSForms, uGraphics,
   Forms, DCWindows, DCStrUtils, Clipbrd, uFileSystemWatcher, uShellFolder,
-  uOleDragDrop, uGdiPlus;
+  uOleDragDrop, uGdiPlus, uFileSorting;
 
 const
   USER_CMD_ID = $1000;
@@ -599,6 +600,37 @@ begin
   end;
 end;
 
+function CreateSortBySubMenu(Actions: TExtActionList): HMENU;
+const
+  Commands: array[0..8] of String = ('cm_SortByNameAscending', 'cm_SortByNameDescending',
+    'cm_SortByName', 'cm_SortByExt', 'cm_SortBySize', 'cm_SortByDate', 'cm_SortByAttr',
+    '', 'cm_ReverseOrder');
+var
+  Command: String;
+  FormCommands: IFormCommands;
+  I, Position: Integer;
+  Checked: Boolean;
+begin
+  Result := CreatePopupMenu;
+  FormCommands := frmMain as IFormCommands;
+  Position := 0;
+  for Command in Commands do
+  begin
+    if Command = '' then
+      InsertMenuItemEx(Result, 0, nil, Position, 0, MFT_SEPARATOR)
+    else
+    begin
+      I := Actions.Add(TExtActionCommand.Create(FormCommands.GetCommandCaption(Command), Command, '', ''));
+      InsertMenuItemEx(Result, 0, PWideChar(CeUtf8ToUtf16(Actions.ExtActionCommand[I].ActionName)),
+        Position, I + USER_CMD_ID, MFT_STRING);
+      Checked := ((Command = 'cm_SortByNameAscending') and IsNameSorting(frmMain.ActiveFrame.Sorting, sdAscending)) or
+        ((Command = 'cm_SortByNameDescending') and IsNameSorting(frmMain.ActiveFrame.Sorting, sdDescending));
+      if Checked then CheckMenuItem(Result, Position, MF_BYPOSITION or MF_CHECKED);
+    end;
+    Inc(Position);
+  end;
+end;
+
 { TShellContextMenu.Create }
 constructor TShellContextMenu.Create(Parent: TWinControl; var Files: TFiles; Background: boolean; UserWishForContextMenu: TUserWishForContextMenu);
 var
@@ -723,25 +755,8 @@ begin
               I := InnerExtActionList.Add(TExtActionCommand.Create(FormCommands.GetCommandCaption('cm_Refresh'), 'cm_Refresh', '', ''));
               InsertMenuItemEx(FShellMenu, 0, PWideChar(CeUtf8ToUtf16(InnerExtActionList.ExtActionCommand[I].ActionName)), 0, I + USER_CMD_ID, MFT_STRING);
 
-              // Add "Sort by" submenu
-              hActionsSubMenu := CreatePopupMenu;
-              I := InnerExtActionList.Add(TExtActionCommand.Create(FormCommands.GetCommandCaption('cm_ReverseOrder'), 'cm_ReverseOrder', '', ''));
-              InsertMenuItemEx(hActionsSubMenu, 0, PWideChar(CeUtf8ToUtf16(InnerExtActionList.ExtActionCommand[I].ActionName)), 0, I + USER_CMD_ID, MFT_STRING);
-
-              // Add separator
-              InsertMenuItemEx(hActionsSubMenu, 0, nil, 0, 0, MFT_SEPARATOR);
-
-              // Add "Sort by" items
-              I := InnerExtActionList.Add(TExtActionCommand.Create(FormCommands.GetCommandCaption('cm_SortByAttr'), 'cm_SortByAttr', '', ''));
-              InsertMenuItemEx(hActionsSubMenu, 0, PWideChar(CeUtf8ToUtf16(InnerExtActionList.ExtActionCommand[I].ActionName)), 0, I + USER_CMD_ID, MFT_STRING);
-              I := InnerExtActionList.Add(TExtActionCommand.Create(FormCommands.GetCommandCaption('cm_SortByDate'), 'cm_SortByDate', '', ''));
-              InsertMenuItemEx(hActionsSubMenu, 0, PWideChar(CeUtf8ToUtf16(InnerExtActionList.ExtActionCommand[I].ActionName)), 0, I + USER_CMD_ID, MFT_STRING);
-              I := InnerExtActionList.Add(TExtActionCommand.Create(FormCommands.GetCommandCaption('cm_SortBySize'), 'cm_SortBySize', '', ''));
-              InsertMenuItemEx(hActionsSubMenu, 0, PWideChar(CeUtf8ToUtf16(InnerExtActionList.ExtActionCommand[I].ActionName)), 0, I + USER_CMD_ID, MFT_STRING);
-              I := InnerExtActionList.Add(TExtActionCommand.Create(FormCommands.GetCommandCaption('cm_SortByExt'), 'cm_SortByExt', '', ''));
-              InsertMenuItemEx(hActionsSubMenu, 0, PWideChar(CeUtf8ToUtf16(InnerExtActionList.ExtActionCommand[I].ActionName)), 0, I + USER_CMD_ID, MFT_STRING);
-              I := InnerExtActionList.Add(TExtActionCommand.Create(FormCommands.GetCommandCaption('cm_SortByName'), 'cm_SortByName', '', ''));
-              InsertMenuItemEx(hActionsSubMenu, 0, PWideChar(CeUtf8ToUtf16(InnerExtActionList.ExtActionCommand[I].ActionName)), 0, I + USER_CMD_ID, MFT_STRING);
+              // Build application sorting independently of Windows shell verbs.
+              hActionsSubMenu := CreateSortBySubMenu(InnerExtActionList);
 
               // Add submenu to context menu
               InsertMenuItemEx(FShellMenu, hActionsSubMenu, PWideChar(CeUtf8ToUtf16(rsMnuSortBy)), 1, 333, MFT_STRING);

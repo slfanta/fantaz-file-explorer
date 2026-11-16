@@ -1448,6 +1448,12 @@ object frmMain: TfrmMain
       object mnuShowName: TMenuItem
         Action = actSortByName
       end
+      object mnuSortByNameAscending: TMenuItem
+        Action = actSortByNameAscending
+      end
+      object mnuSortByNameDescending: TMenuItem
+        Action = actSortByNameDescending
+      end
       object mnuShowExtension: TMenuItem
         Action = actSortByExt
       end
@@ -2411,6 +2417,18 @@ object frmMain: TfrmMain
       Category = 'Active Panel'
       Caption = 'Sort by &Extension'
       HelpType = htKeyword
+      OnExecute = actExecute
+    end
+    object actSortByNameAscending: TAction
+      Tag = 1
+      Category = 'Active Panel'
+      Caption = 'Sort by name ascending'
+      OnExecute = actExecute
+    end
+    object actSortByNameDescending: TAction
+      Tag = 1
+      Category = 'Active Panel'
+      Caption = 'Sort by name descending'
       OnExecute = actExecute
     end
     object actSortBySize: TAction

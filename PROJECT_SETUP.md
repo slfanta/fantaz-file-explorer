@@ -917,3 +917,37 @@ user's startup/folder registration is unchanged. It also verifies setup refuses
 to replace the running resident. The test installs only in a unique .tools fixture
 and checks for an existing registered Fantaz installer before touching its own
 uninstall key. Logs stay in .tools; release results are in VALIDATION.json.
+
+### Explicit filename sorting and preview divider input
+
+Folder background **Sort by** menus and the Show menu now offer **Sort by name
+ascending** and **Sort by name descending**. These commands choose the named
+direction directly; repeating one does not reverse it. They use the existing
+file-view sorter, retain the selected items and show the current checked state.
+The Windows native submenu is built separately from shell-extension verbs.
+
+Windows Pictures/PhotoAlbum and Videos folder templates default to descending
+filename order on entry, using the existing cached background metadata worker.
+This sort default also applies when automatic view-mode switching is disabled;
+it does not change the selected view mode in that case. Explicit sorting wins
+for the current visit, including while metadata is pending. A subsequent folder
+entry evaluates its default again. Column-header, reverse and command-based
+sorting all register manual intent. Virtual sources retain their own layouts.
+
+The preview divider uses a small TSplitter descendant with an eight-logical-pixel
+hit area, a visible grip and blue hover feedback. Its input uses the coordinates
+delivered with drag events and explicit mouse capture instead of re-querying the
+native cursor position. Existing LCL sizing, bounds and resize callbacks remain
+in use. Dragging moves only the resize indicator; file/media layout is updated
+once on release, and the resulting width is saved in logical pixels.
+
+Validation: `tools/test-sort-preview.ps1` compiles and exercises the actual app
+with isolated settings. It checks native menu captions/action IDs/check marks,
+repeated ascending/descending commands, displayed order and selection in both
+details and media collection. It calls the divider mouse handlers to verify
+capture, both directions, deferred layout, restored/toggled preview, one/two file
+panes, media/details/brief views, narrow windows, bounds and on-disk width reload.
+`tools/test-automatic-view.ps1` passes with descending Pictures/Videos defaults,
+automatic view switching disabled, an explicit ascending override while metadata
+is pending, and default reapplication on navigation, alongside its existing
+manual fallback, stale reply, virtual source, tab lifecycle and persistence tests.

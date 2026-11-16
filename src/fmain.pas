@@ -60,7 +60,7 @@ uses
   , uDarwinApplication
   , uDarwinFileView
   {$ENDIF}
-  , Types, LMessages, uBookmarksPane, uMediaPreviewPane, uAutomaticViewMode;
+  , Types, LMessages, uBookmarksPane, uMediaPreviewPane, uAutomaticViewMode, uPaneSplitter;
 
 type
 
@@ -123,6 +123,7 @@ type
     actSmallDetailedView: TAction;
     actMediaCollectionView: TAction;
     actAutomaticViewSwitching: TAction;
+    actSortByNameAscending, actSortByNameDescending: TAction;
     actChangeDirToHome: TAction;
     actCopyFileDetailsToClip: TAction;
     actFlatView: TAction;
@@ -301,6 +302,7 @@ type
     mnuSmallDetailedView: TMenuItem;
     mnuMediaCollectionView: TMenuItem;
     mnuAutomaticViewSwitching: TMenuItem;
+    mnuSortByNameAscending, mnuSortByNameDescending: TMenuItem;
     mnuBriefView: TMenuItem;
     miLine33: TMenuItem;
     mnuAllOperStart: TMenuItem;
@@ -1331,7 +1333,7 @@ begin
   FMediaPreview.Width := MulDiv(EnsureRange(gConfig.GetValue(gConfig.RootNode, 'MainWindow/Panes/PreviewWidth', 320),
     200, 800), Screen.PixelsPerInch, 96);
   FMediaPreview.SetPaneVisible(gConfig.GetValue(gConfig.RootNode, 'MainWindow/Panes/PreviewVisible', False));
-  FPreviewSplitter := TSplitter.Create(Self);
+  FPreviewSplitter := TPaneSplitter.Create(Self);
   FPreviewSplitter.Parent := Self;
   FPreviewSplitter.Align := alRight;
   FPreviewSplitter.Left := FMediaPreview.Left - FPreviewSplitter.Width;
@@ -5142,6 +5144,8 @@ var
   AFileView: TFileView;
 begin
   AFileView:= ActiveFrame;
+  actSortByNameAscending.Checked := IsNameSorting(AFileView.Sorting, sdAscending);
+  actSortByNameDescending.Checked := IsNameSorting(AFileView.Sorting, sdDescending);
   if Assigned(FThisPCMenu) then FThisPCMenu.Checked := AFileView.FileSource.FileSystem = ThisPCViewFileSystem;
   if AFileView is TColumnsFileView then
   begin

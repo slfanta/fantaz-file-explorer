@@ -12,7 +12,8 @@ uses
   Classes, SysUtils, Windows, Forms, Controls, fMain, uMainCommands, uGlobsPaths,
   uFileView, uFileSourceUtil, uFolderViewPolicy, uAutomaticViewMode,
   uColumnsFileView, uBriefFileView, uThumbFileView, uMediaCollectionView,
-  uFileViewNotebook, uColumns, DCXmlConfig, uFilePanelSelect, uCmdLineParams, uFile;
+  uFileViewNotebook, uColumns, DCXmlConfig, uFilePanelSelect, uCmdLineParams, uFile,
+  uFileSorting;
 
 type TViewAccess = class(TFileView);
 
@@ -41,6 +42,17 @@ begin
     if (View.ClassType = ViewClass) and not TViewAccess(View).IsLoadingFileList then Exit;
   until GetTickCount64 >= UntilTick;
   Check(False, Why + ': actual ' + View.ClassName);
+end;
+
+procedure WaitNameSort(Direction: TSortDirection; const Why: String);
+var Deadline: QWord;
+begin
+  Deadline := GetTickCount64 + 3000;
+  repeat
+    PumpFor(10);
+    if IsNameSorting(frmMain.FrameLeft.Sorting, Direction) then Exit;
+  until GetTickCount64 >= Deadline;
+  Check(False, Why);
 end;
 
 function SlowResolver(const Path: String): TFolderTemplate;
@@ -116,10 +128,20 @@ begin
   Go(Videos, TColumnsFileView);
   PumpFor(200);
   Check(frmMain.FrameLeft is TColumnsFileView, 'Disabled policy does not switch media folders');
+  WaitNameSort(sdDescending,
+    'Video template defaults to name descending even when automatic view mode is off');
   frmMain.Commands.cm_AutomaticViewSwitching([]);
   Check(frmMain.actAutomaticViewSwitching.Checked, 'Show toggle reflects enabled policy');
   WaitView(TMediaCollectionView, 'Enabling applies to the current video folder');
   Check(frmMain.AutomaticViewMode.ManualMode.Kind = 'columns', 'Auto media does not overwrite manual preference');
+  Go(Pictures, TMediaCollectionView);
+  WaitNameSort(sdDescending, 'Pictures/media folders default to descending names');
+  frmMain.AutomaticViewMode.Schedule(frmMain.FrameLeft, True);
+  frmMain.Commands.cm_SortByNameAscending([]);
+  PumpFor(150);
+  Check(IsNameSorting(frmMain.FrameLeft.Sorting, sdAscending), 'Explicit ascending overrides media default for this visit');
+  Go(Videos, TMediaCollectionView);
+  WaitNameSort(sdDescending, 'Opening another media folder reapplies descending default');
   Go(Pictures, TMediaCollectionView);
   Go(General, TColumnsFileView);
   Check(TColumnsFileView(frmMain.FrameLeft).IsSmallDetailed and

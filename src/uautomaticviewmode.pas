@@ -18,6 +18,7 @@ type
     Token: QWord;
     Path, SuppressedPath: String;
     Pending, Ready, Applied: Boolean;
+    SortApplied: Boolean;
     Template: TFolderTemplate;
   end;
   TAutomaticViewChanged = procedure(View: TFileView) of object;
@@ -46,6 +47,7 @@ type
     destructor Destroy; override;
     procedure SetEnabled(Value: Boolean);
     procedure RememberManual(View: TFileView);
+    procedure RememberSort(View: TFileView);
     procedure Schedule(View: TFileView; Force: Boolean = False);
     property Enabled: Boolean read FEnabled;
     property ManualMode: TManualViewMode read FManual;
@@ -56,7 +58,7 @@ implementation
 
 uses
   Controls, Math, uColumnsFileView, uBriefFileView, uThumbFileView, uFileViewWorker,
-  uMediaCollectionView, uFileSystemFileSource, uFileSourceProperty, uDebug, uColumns;
+  uMediaCollectionView, uFileSystemFileSource, uFileSourceProperty, uDebug, uColumns, uFileSorting;
 
 type TViewAccess = class(TFileView);
 
@@ -165,6 +167,16 @@ begin
   Save;
 end;
 
+procedure TAutomaticViewMode.RememberSort(View: TFileView);
+var State: TAutomaticViewState;
+begin
+  if FApplying or not Assigned(View) or not (View.NotebookPage is TFileViewPage) then Exit;
+  State := StateFor(TFileViewPage(View.NotebookPage));
+  // An explicit sort is authoritative for this visit, including when the
+  // metadata worker has not returned yet. Reopening the folder resets it.
+  State.SortApplied := True;
+end;
+
 procedure TAutomaticViewMode.SetEnabled(Value: Boolean);
 var I: Integer; State: TAutomaticViewState;
 begin
@@ -194,11 +206,6 @@ begin
   if FApplying or not Assigned(View) or not Assigned(View.FileSource) or
      not (View.NotebookPage is TFileViewPage) then Exit;
   State := StateFor(TFileViewPage(View.NotebookPage));
-  if not FEnabled then
-  begin
-    if State.Ready then FTimer.Enabled := True;
-    Exit;
-  end;
   if not View.FileSource.IsClass(TFileSystemFileSource) or
      (fspDefaultView in View.FileSource.Properties) then
   begin
@@ -216,6 +223,7 @@ begin
   end;
   State.SuppressedPath := '';
   State.Path := View.CurrentPath;
+  State.SortApplied := False;
   Inc(FNextToken);
   State.Token := FNextToken;
   State.Pending := True;
@@ -280,7 +288,7 @@ var
   I: Integer;
   State: TAutomaticViewState;
   View: TFileView;
-  Waiting: Boolean;
+  Waiting, SortChanged: Boolean;
 begin
   while FWorker.TakeResult(Reply) do
     for I := 0 to FStates.Count - 1 do
@@ -301,7 +309,7 @@ begin
     Waiting := Waiting or State.Pending;
     if not State.Ready or not State.Page.IsActive then Continue;
     View := State.Page.FileView;
-    if not Assigned(View) or (FEnabled and (View.CurrentPath <> State.Path)) then
+    if not Assigned(View) or ((State.Path <> '') and (View.CurrentPath <> State.Path)) then
     begin
       State.Ready := False;
       Continue;
@@ -315,8 +323,22 @@ begin
     end;
     State.Ready := False;
     try
-      Apply(State, FEnabled and UsesMediaCollection(State.Template));
+      SortChanged := False;
+      // The media-folder sort default is independent of the optional view-mode
+      // toggle. Both share this one bounded background metadata query.
+      if UsesMediaCollection(State.Template) and not State.SortApplied then
+      begin
+        if not IsNameSorting(View.Sorting, sdDescending) then
+        begin
+          View.Sorting := NameSorting(sdDescending);
+          SortChanged := True;
+        end;
+        State.SortApplied := True;
+      end;
+      if FEnabled or State.Applied then
+        Apply(State, FEnabled and UsesMediaCollection(State.Template));
       State.Applied := FEnabled and UsesMediaCollection(State.Template);
+      if SortChanged and Assigned(FOnChanged) then FOnChanged(State.Page.FileView);
     except
       on E: Exception do DCDebug('Automatic view switching: ', E.Message);
     end;

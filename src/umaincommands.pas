@@ -306,6 +306,8 @@ type
    procedure cm_RightReverseOrder(const Params: array of string);
    procedure cm_UniversalSingleDirectSort(const Params: array of string);
    procedure cm_SortByName(const Params: array of string);
+   procedure cm_SortByNameAscending(const Params: array of string);
+   procedure cm_SortByNameDescending(const Params: array of string);
    procedure cm_SortByExt(const Params: array of string);
    procedure cm_SortByDate(const Params: array of string);
    procedure cm_SortBySize(const Params: array of string);
@@ -1104,6 +1106,8 @@ begin
   NewSorting[0].SortDirection := SortDirection;
 
   View.Sorting := NewSorting;
+  if Assigned(frmMain.AutomaticViewMode) then frmMain.AutomaticViewMode.RememberSort(View);
+  frmMain.UpdateFileView;
 end;
 
 procedure TMainCommands.DoShowMainMenu(bShow: Boolean);
@@ -3943,23 +3947,43 @@ procedure TMainCommands.cm_ReverseOrder(const Params: array of string);
 begin
   with frmMain.ActiveFrame do
     Sorting := ReverseSortDirection(Sorting);
+  if Assigned(frmMain.AutomaticViewMode) then frmMain.AutomaticViewMode.RememberSort(frmMain.ActiveFrame);
+  frmMain.UpdateFileView;
 end;
 
 procedure TMainCommands.cm_LeftReverseOrder(const Params: array of string);
 begin
   with frmMain.FrameLeft do
     Sorting := ReverseSortDirection(Sorting);
+  if Assigned(frmMain.AutomaticViewMode) then frmMain.AutomaticViewMode.RememberSort(frmMain.FrameLeft);
+  frmMain.UpdateFileView;
 end;
 
 procedure TMainCommands.cm_RightReverseOrder(const Params: array of string);
 begin
   with frmMain.FrameRight do
     Sorting := ReverseSortDirection(Sorting);
+  if Assigned(frmMain.AutomaticViewMode) then frmMain.AutomaticViewMode.RememberSort(frmMain.FrameRight);
+  frmMain.UpdateFileView;
 end;
 
 procedure TMainCommands.cm_SortByName(const Params: array of string);
 begin
   DoSortByFunctions(frmMain.ActiveFrame, [fsfNameNoExtension]);
+end;
+
+procedure TMainCommands.cm_SortByNameAscending(const Params: array of string);
+begin
+  frmMain.ActiveFrame.Sorting := NameSorting(sdAscending);
+  if Assigned(frmMain.AutomaticViewMode) then frmMain.AutomaticViewMode.RememberSort(frmMain.ActiveFrame);
+  frmMain.UpdateFileView;
+end;
+
+procedure TMainCommands.cm_SortByNameDescending(const Params: array of string);
+begin
+  frmMain.ActiveFrame.Sorting := NameSorting(sdDescending);
+  if Assigned(frmMain.AutomaticViewMode) then frmMain.AutomaticViewMode.RememberSort(frmMain.ActiveFrame);
+  frmMain.UpdateFileView;
 end;
 
 procedure TMainCommands.cm_SortByExt(const Params: array of string);
@@ -4079,6 +4103,8 @@ begin
   NewSorting[0].SortFunctions[0] := FileFunctions[0];
   NewSorting[0].SortDirection := WantedSortDirection;
   WantedFileView.Sorting := NewSorting;
+  if Assigned(frmMain.AutomaticViewMode) then frmMain.AutomaticViewMode.RememberSort(WantedFileView);
+  frmMain.UpdateFileView;
 end;
 
 procedure TMainCommands.cm_MultiRename(const Params: array of string);

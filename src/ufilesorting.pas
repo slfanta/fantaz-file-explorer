@@ -121,6 +121,8 @@ type
       class procedure Sort(FilesToSort: TDisplayFiles; const ASortings: TFileSortings);
   end;
 
+  function NameSorting(Direction: TSortDirection): TFileSortings;
+  function IsNameSorting(const Sorting: TFileSortings; Direction: TSortDirection): Boolean;
   {en
     Returns true if the file functions will sort by the given sort function.
   }
@@ -189,6 +191,19 @@ uses
 var
   fileSortingTimer: TDateTime;
 {$ENDIF}
+
+function NameSorting(Direction: TSortDirection): TFileSortings;
+begin
+  Result := nil;
+  AddSorting(Result, [fsfName], Direction);
+end;
+
+function IsNameSorting(const Sorting: TFileSortings; Direction: TSortDirection): Boolean;
+begin
+  Result := (Length(Sorting) = 1) and (Length(Sorting[0].SortFunctions) = 1) and
+    (Sorting[0].SortFunctions[0] in [fsfName, fsfNameNoExtension]) and
+    (Sorting[0].SortDirection = Direction);
+end;
 
 procedure TFPListFastMove(CurIndex, NewIndex: Integer; PList: PPointerList);
 var
