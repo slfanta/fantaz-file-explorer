@@ -42,8 +42,8 @@ begin
   Result.MaximumWidth := 640;
   Result.ZoomStep := 32;
   Result.ColumnGap := 10;
-  Result.RowGap := 36;
-  Result.CaptionGap := 18;
+  Result.RowGap := 28;
+  Result.CaptionGap := 14;
   Result.CaptionHeight := 20;
   Result.OuterPadding := 16;
   Result.FontName := {$IFDEF MSWINDOWS}'Segoe UI'{$ELSE}'sans-serif'{$ENDIF};

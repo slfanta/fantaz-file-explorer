@@ -95,7 +95,7 @@ end;
 
 procedure TMediaCollectionGrid.CalculateColumnWidth;
 begin
-  DefaultColWidth := Scale(Collection.ItemWidth + Collection.Style.ColumnGap);
+  DefaultColWidth := Scale(Collection.ItemWidth) + Scale(Collection.Style.ColumnGap);
 end;
 
 procedure TMediaCollectionGrid.CalculateColRowCount;
@@ -111,10 +111,10 @@ begin
     Rows := Max(1, (FFileView.DisplayFiles.Count + ColumnCount - 1) div ColumnCount);
     ColCount := ColumnCount;
     RowCount := Rows;
-    CellWidth := Max(1, ClientWidth div ColumnCount);
+    // Keep the requested thumbnail size and gap. Extra viewport space belongs
+    // after the last column, rather than being distributed between items.
+    CellWidth := Max(1, Min(ClientWidth, DefaultColWidth));
     for C := 0 to ColumnCount - 1 do ColWidths[C] := CellWidth;
-    // Fit the remaining pixels instead of allowing a horizontal scrollbar.
-    ColWidths[ColumnCount - 1] := Max(1, ClientWidth - CellWidth * (ColumnCount - 1));
     DefaultRowHeight := MediaThumbnailHeight(Max(1, Min(Scale(Collection.ItemWidth),
       CellWidth - Scale(Collection.Style.ColumnGap)))) + Scale(Collection.Style.CaptionGap +
       Collection.Style.CaptionHeight + Collection.Style.RowGap);

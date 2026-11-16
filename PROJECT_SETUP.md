@@ -951,3 +951,18 @@ panes, media/details/brief views, narrow windows, bounds and on-disk width reloa
 automatic view switching disabled, an explicit ascending override while metadata
 is pending, and default reapplication on navigation, alongside its existing
 manual fallback, stale reply, virtual source, tab lifecycle and persistence tests.
+
+### Fixed media collection spacing
+
+Media collection columns now retain thumbnail width plus the configured fixed
+gap instead of dividing the viewport width among columns. The default horizontal
+gap is 10 logical pixels; spare space stays after the final column. Narrow panes
+still shrink a single card to fit. Default row/caption gaps are reduced from
+36/18 to 28/14 pixels in both the loader and shipped readable style file.
+
+Validation: `tools/test-media-collection.ps1` passes, including five viewport
+widths from 1250 to 2000 logical pixels. It checks exact 10-pixel gaps, equal first
+and last thumbnail sizes, an empty right gutter and no synchronous thumbnail
+decoding on resize, alongside box selection, Ctrl+wheel zoom, narrow panes,
+cache limits, style reload, cloning and tab persistence. The generated landscape
+fixture avoids opening personal media.

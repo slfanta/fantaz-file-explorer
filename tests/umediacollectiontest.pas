@@ -128,10 +128,11 @@ begin
 end;
 
 procedure RunMediaCollectionTest;
+const ViewportWidths: array[0..4] of Integer = (1250, 1500, 1580, 1800, 2000);
 var
   Fixture, Path: String;
   FixtureBitmap: TBitmap;
-  I, OriginalWidth, CountBefore, ActiveBefore, PPI: Integer;
+  I, OriginalWidth, CountBefore, ActiveBefore, PPI, ViewportWidth: Integer;
   OldThumb: TSize;
   View, CopyView: TViewAccess;
   Grid: TMediaCollectionGrid;
@@ -153,7 +154,7 @@ begin
     Ini.UpdateFile;
   finally Ini.Free; end;
   Style := LoadMediaCollectionStyle(Path);
-  Check((Style.ThumbnailWidth = 300) and (Style.RowGap = 36) and
+  Check((Style.ThumbnailWidth = 300) and (Style.RowGap = 28) and
     (Style.FontSize = 9), 'Default reference-style geometry');
   gpThumbCacheDir := gpCfgDir + 'thumbnail-cache';
   Fixture := gpCfgDir + 'collection fixture' + DirectorySeparator;
@@ -184,13 +185,29 @@ begin
   ImageRect := Grid.ThumbnailRect(Cell);
   NameRect := Grid.CaptionRect(Cell);
   Check((ImageRect.Width = MulDiv(300, PPI, 96)) and (Abs(ImageRect.Height * 16 - ImageRect.Width * 9) <= 8), 'Landscape boxes are 16:9');
-  Check(NameRect.Top - ImageRect.Bottom = MulDiv(18, PPI, 96), 'Caption is separated from the image');
-  Check(Grid.DefaultRowHeight - NameRect.Bottom + Cell.Top = MulDiv(36, PPI, 96), 'Vertical breathing room between rows');
+  Check(NameRect.Top - ImageRect.Bottom = MulDiv(14, PPI, 96), 'Compact caption spacing');
+  Check(Grid.DefaultRowHeight - NameRect.Bottom + Cell.Top = MulDiv(28, PPI, 96), 'Compact space between rows');
   Check((Grid.Font.Size = 9) and (Grid.Font.Style = []) and
     (Grid.Font.Name = Style.FontName), 'Small regular sans-serif captions');
   WriteLn('Previews=', View.PreviewCount, ' bytes=', View.CachedBitmapBytes, ' files=', View.DisplayFiles.Count);
   Check(View.PreviewCount > 0, 'Preview worker loads actual visible fixture thumbnails');
   Check(View.PreviewCount < 80, 'Preview generation is limited to the visible range');
+  CountBefore := View.PreviewCount;
+  // A wider pane may add columns, but must not stretch gaps between the cards.
+  for ViewportWidth in ViewportWidths do
+  begin
+    Grid.Width := MulDiv(ViewportWidth, PPI, 96);
+    ImageRect := Grid.ThumbnailRect(Grid.CellRect(0, 0));
+    Bounds1 := Grid.ThumbnailRect(Grid.CellRect(1, 0));
+    Bounds2 := Grid.ThumbnailRect(Grid.CellRect(Grid.ColCount - 1, 0));
+    Check(Bounds1.Left - ImageRect.Right = MulDiv(10, PPI, 96), 'Horizontal gap stays 10 logical pixels across viewport widths');
+    Check((ImageRect.Width = MulDiv(300, PPI, 96)) and
+      (Bounds2.Width = ImageRect.Width), 'First and last cards retain their requested width');
+    Check(Grid.ColWidths[0] = Grid.ColWidths[Grid.ColCount - 1], 'Last column does not absorb unused viewport space');
+    Check(not TGridAccess(Grid).MouseOnGrid(Grid.ClientWidth - 1, ImageRect.Top + 2), 'Unused right gutter is empty background');
+  end;
+  Check(View.PreviewCount = CountBefore, 'Resizing geometry does not synchronously decode thumbnails');
+  Grid.Width := MulDiv(1580, PPI, 96);
   Render(Grid, ExtractFilePath(ParamStr(0)) + 'media-collection.bmp');
 
   Bounds1 := Grid.ItemRect(Grid.CellRect(1, 0));
