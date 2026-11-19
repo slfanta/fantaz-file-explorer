@@ -57,7 +57,7 @@ unit fViewer;
 interface
 
 uses
-  SysUtils, Classes, Graphics, Controls, Forms, ExtCtrls, ComCtrls, LMessages,
+  uPaneSplitter, SysUtils, Classes, Graphics, Controls, Forms, ExtCtrls, ComCtrls, LMessages,
   LCLProc, Menus, Dialogs, ExtDlgs, StdCtrls, Buttons, SynEditHighlighter,
   Grids, ActnList, viewercontrol, uGifViewer, fFindView, WLXPlugin, uWLXModule,
   uFileSource, fModView, Types, uThumbnails, uFormCommands, uOSForms,Clipbrd,
@@ -236,7 +236,7 @@ type
     pmTimeShow: TPopupMenu;
     SavePictureDialog: TSavePictureDialog;
     sboxImage: TScrollBox;
-    Splitter: TSplitter;
+    Splitter: TPaneSplitter;
     Status: TKASStatusBar;
     MainMenu: TMainMenu;
     miFile: TMenuItem;

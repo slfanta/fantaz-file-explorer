@@ -12,7 +12,10 @@ uses
   Classes, SysUtils, Forms, Controls, ExtCtrls, Windows, Types, Menus, fMain,
   uMediaPreviewPane, uPaneSplitter, uFileView, uFileViewWorker, uMainCommands,
   uGlobsPaths, uFileSourceUtil, uFileSorting, uExts, uShellContextMenu, uFile,
-  uMediaCollectionView, uFilePanelSelect, DCXmlConfig, uGlobs, uFormCommands;
+  uMediaCollectionView, uFilePanelSelect, DCXmlConfig, uGlobs, uFormCommands,
+  uBookmarksPane, Graphics, Math, fOptions, fOptionsFrame, fDiffer, fViewer,
+  fMultiRename, fOptionsArchivers, fOptionsCustomColumns, fOptionsEditorColors,
+  fOptionsFilePanelsColors, fOptionsToolTips;
 
 type
   TSplitterAccess = class(TPaneSplitter);
@@ -91,6 +94,57 @@ begin
   finally DestroyMenu(Menu); Actions.Free; end;
 end;
 
+procedure CheckDialogDividers;
+var Options: TfrmOptions; Form: TForm; Editor: TOptionsEditor;
+  Dialog: IOptionsDialog; I, N: Integer;
+  Editors: array[0..4] of TOptionsEditorClass;
+  procedure CheckControls(Owner: TComponent);
+  var C: Integer;
+  begin
+    for C := 0 to Owner.ComponentCount - 1 do
+      if Owner.Components[C] is TSplitter then
+      begin
+        Check(Owner.Components[C] is TPaneSplitter, 'Dialog resource uses the registered shared divider class');
+        with TPaneSplitter(Owner.Components[C]) do
+          if ResizeAnchor in [akLeft, akRight] then Check(Width = Thickness, 'Dialog divider uses the shared vertical thickness')
+          else Check(Height = Thickness, 'Dialog divider uses the shared horizontal thickness');
+        Inc(N);
+      end;
+  end;
+begin
+  N := 0;
+  // Use the real entry point: it initializes the Options search cache before
+  // constructing the form. Direct constructor calls bypass that prerequisite.
+  Dialog := ShowOptions('');
+  Options := GetOptionsForm;
+  Options.Hide;
+  try
+    CheckControls(Options);
+    Editors[0] := TfrmOptionsArchivers;
+    Editors[1] := TfrmOptionsCustomColumns;
+    Editors[2] := TfrmOptionsEditorColors;
+    Editors[3] := TfrmOptionsFilePanelsColors;
+    Editors[4] := TfrmOptionsToolTips;
+    for I := 0 to High(Editors) do
+    begin
+      Editor := Dialog.GetEditor(Editors[I]);
+      CheckControls(Editor);
+    end;
+  finally
+    Options.ModalResult := mrCancel;
+    Options.Close;
+    Application.ProcessMessages;
+  end;
+  Form := TfrmDiffer.Create(nil);
+  try CheckControls(Form); finally Form.Free; end;
+  Form := TfrmViewer.Create(nil);
+  try CheckControls(Form); finally Form.Free; end;
+  Form := TfrmMultiRename.Create(nil);
+  try CheckControls(Form); finally Form.Free; end;
+  Check(N = 10, 'Instantiate and validate all ten dialog/option dividers');
+  WriteLn('Viewer, comparison, rename and Options divider resource checks passed.');
+end;
+
 procedure RunSortPreviewTest;
 var
   I, OldWidth: Integer;
@@ -100,6 +154,80 @@ var
   Fixture: String;
   Stream: TFileStream;
   Saved: TXmlConfig;
+  Bookmarks: TBookmarksPane;
+  BookmarkDivider: TSplitterAccess;
+  procedure CheckSharedDividers;
+  var N, Initial, InitialPosition: Integer; P: TPoint; Split: TSplitterAccess;
+    procedure CheckDeferredDrag(Target: TControl; Change: Integer; Vertical: Boolean);
+    var InitialSize: Integer;
+    begin
+      P := Types.Point(Split.Width div 2, Split.Height div 2);
+      if Vertical then InitialSize := Target.Height else InitialSize := Target.Width;
+      Split.MouseDown(mbLeft, [ssLeft], P.X, P.Y);
+      if Vertical then Split.MouseMove([ssLeft], P.X, P.Y + Change)
+      else Split.MouseMove([ssLeft], P.X + Change, P.Y);
+      if Vertical then Check(Target.Height = InitialSize, 'Shared divider defers vertical pane layout')
+      else Check(Target.Width = InitialSize, 'Shared divider defers horizontal pane layout');
+      if Vertical then Split.MouseUp(mbLeft, [], P.X, P.Y + Change)
+      else Split.MouseUp(mbLeft, [], P.X + Change, P.Y);
+      Application.ProcessMessages;
+      Check(not Split.MouseCapture and not Split.Dragging, 'Shared divider ends capture and dragging');
+    end;
+  begin
+    Bookmarks := nil; BookmarkDivider := nil;
+    for N := 0 to frmMain.ComponentCount - 1 do
+    begin
+      if frmMain.Components[N] is TBookmarksPane then Bookmarks := TBookmarksPane(frmMain.Components[N]);
+      if (frmMain.Components[N] is TSplitter) then
+      begin
+        Check(frmMain.Components[N] is TPaneSplitter, 'Every main-window divider uses the shared class');
+        if (TPaneSplitter(frmMain.Components[N]).Align = alLeft) and
+          Assigned(TPaneSplitter(frmMain.Components[N]).OnMoved) then
+          BookmarkDivider := TSplitterAccess(frmMain.Components[N]);
+      end;
+    end;
+    Check(Assigned(Bookmarks) and Assigned(BookmarkDivider), 'Locate bookmark shared divider');
+    if not Bookmarks.Visible then frmMain.ToggleBookmarksPane;
+    Check(BookmarkDivider.Width = Divider.Width, 'Bookmark and preview divider thickness match');
+    Check(frmMain.MainSplitter.Width = Divider.Width, 'File-pane and preview divider thickness match');
+    Check((BookmarkDivider.Cursor = Divider.Cursor) and (frmMain.MainSplitter.Cursor = Divider.Cursor),
+      'All vertical dividers use the same resize cursor');
+    Split := BookmarkDivider;
+    Initial := Bookmarks.Width;
+    CheckDeferredDrag(Bookmarks, 40, False);
+    Check(Bookmarks.Width = Initial + 40, 'Bookmark divider expands by its drag distance');
+    CheckDeferredDrag(Bookmarks, -40, False);
+    Check(Bookmarks.Width = Initial, 'Bookmark divider shrinks by its drag distance');
+    Split := TSplitterAccess(frmMain.MainSplitter);
+    Initial := frmMain.pnlLeft.Width;
+    CheckDeferredDrag(frmMain.pnlLeft, 40, False);
+    Check(frmMain.pnlLeft.Width = Initial + 40, 'Main divider applies the same horizontal drag');
+    CheckDeferredDrag(frmMain.pnlLeft, -40, False);
+    Check(frmMain.pnlLeft.Width = Initial, 'Main divider returns to its initial width');
+    P := Types.Point(Split.Width div 2, Split.Height div 2);
+    InitialPosition := Split.GetSplitterPosition;
+    Split.MouseDown(mbLeft, [ssLeft], P.X, P.Y);
+    Split.MouseMove([ssLeft], P.X + 40, P.Y);
+    Split.CancelDrag;
+    Check((Split.GetSplitterPosition = InitialPosition) and (frmMain.pnlLeft.Width = Initial), 'Cancel leaves divider and panes unchanged');
+    Split.DblClick;
+    Check(Abs(frmMain.MainSplitterPos - 50.0) < 0.01, 'Main divider retains its 50/50 double-click');
+    gHorizontalFilePanels := True;
+    frmMain.UpdateWindowView;
+    Application.ProcessMessages;
+    Split := TSplitterAccess(frmMain.MainSplitter);
+    Check(Split.Height = Divider.Width, 'Horizontal divider shares the same thickness');
+    Check(Split.Cursor = crVSplit, 'Horizontal divider uses the correct resize cursor');
+    Initial := frmMain.pnlLeft.Height;
+    CheckDeferredDrag(frmMain.pnlLeft, 30, True);
+    Check(frmMain.pnlLeft.Height = Initial + 30, 'Shared class supports vertical dragging');
+    CheckDeferredDrag(frmMain.pnlLeft, -30, True);
+    Check(frmMain.pnlLeft.Height = Initial, 'Shared class reverses vertical dragging');
+    gHorizontalFilePanels := False;
+    frmMain.UpdateWindowView;
+    Application.ProcessMessages;
+    WriteLn('Universal divider class, styles, both orientations and cancellation checks passed.');
+  end;
   procedure Drag(Delta: Integer);
   begin
     Start := Point(Divider.Width div 2, Divider.Height div 2);
@@ -195,6 +323,7 @@ begin
   CheckDrag('Detailed view');
   frmMain.Commands.cm_BriefView([]);
   CheckDrag('Brief view');
+  CheckSharedDividers;
   frmMain.WindowState := wsNormal;
   frmMain.Width := frmMain.Constraints.MinWidth + MulDiv(200, Screen.PixelsPerInch, 96);
   Application.ProcessMessages;
@@ -209,6 +338,7 @@ begin
     Check(Saved.GetValue(Saved.RootNode, 'MainWindow/Panes/PreviewWidth', 0) =
       MulDiv(Preview.Width, 96, Screen.PixelsPerInch), 'Dragged preview width persists in logical pixels');
   finally Saved.Free; end;
+  CheckDialogDividers;
   WriteLn('Sort and preview divider checks passed.');
 end;
 

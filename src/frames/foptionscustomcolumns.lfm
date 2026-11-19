@@ -387,7 +387,7 @@ inherited frmOptionsCustomColumns: TfrmOptionsCustomColumns
         'Delete'
       )
     end
-    object spGridArea: TSplitter
+    object spGridArea: TPaneSplitter
       Cursor = crVSplit
       Left = 1
       Height = 15
@@ -1414,7 +1414,7 @@ inherited frmOptionsCustomColumns: TfrmOptionsCustomColumns
         TabOrder = 2
         OnEnter = pnlRightEnter
       end
-      object spltBetweenPanels: TSplitter
+      object spltBetweenPanels: TPaneSplitter
         Left = 445
         Height = 173
         Top = 15

@@ -40,7 +40,7 @@ unit fMultiRename;
 interface
 
 uses
-  //Lazarus, Free-Pascal, etc.
+  uPaneSplitter, //Lazarus, Free-Pascal, etc.
   LazUtf8, SysUtils, Classes, Graphics, Forms, StdCtrls, Menus, Controls,
   LCLType, StringHashList, Grids, ExtCtrls, Buttons, ActnList, EditBtn,
   KASButton, KASToolPanel,
@@ -148,7 +148,7 @@ type
     gbPresets: TGroupBox;
     cbPresets: TComboBox;
     btnPresets: TKASButton;
-    spltMainSplitter: TSplitter;
+    spltMainSplitter: TPaneSplitter;
     pnlOptionsRight: TKASToolPanel;
     gbFindReplace: TGroupBox;
     lbFind: TLabel;

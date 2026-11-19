@@ -26,7 +26,7 @@ unit fDiffer;
 interface
 
 uses
-  Classes, SysUtils, FileUtil, Forms, Controls, Dialogs, Menus, ComCtrls,
+  uPaneSplitter, Classes, SysUtils, FileUtil, Forms, Controls, Dialogs, Menus, ComCtrls,
   ActnList, ExtCtrls, EditBtn, Buttons, SynEdit, uSynDiffControls, LMessages,
   KASComCtrls, uPariterControls, uDiffOND, uFormCommands, uHotkeyManager, uOSForms,
   uBinaryDiffViewer, uShowForm, KASStatusBar, Graphics, StdCtrls, fEditSearch;
@@ -160,7 +160,7 @@ type
     btnRightSaveAs: TSpeedButton;
     pmEncodingLeft: TPopupMenu;
     pmEncodingRight: TPopupMenu;
-    Splitter: TSplitter;
+    Splitter: TPaneSplitter;
     StatusBar: TStatusBar;
     tmProgress: TTimer;
     ToolBar: TToolBarAdv;

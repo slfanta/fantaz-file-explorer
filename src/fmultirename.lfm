@@ -295,7 +295,7 @@ object frmMultiRename: TfrmMultiRename
         end
       end
     end
-    object spltMainSplitter: TSplitter
+    object spltMainSplitter: TPaneSplitter
       Left = 250
       Height = 275
       Top = 0

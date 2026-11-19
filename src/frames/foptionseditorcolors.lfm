@@ -484,7 +484,7 @@ inherited frmOptionsEditorColors: TfrmOptionsEditorColors
         end
       end
     end
-    object Splitter1: TSplitter
+    object Splitter1: TPaneSplitter
       Left = 205
       Height = 131
       Top = 0

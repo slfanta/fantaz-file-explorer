@@ -27,7 +27,7 @@ unit fOptionsFilePanelsColors;
 interface
 
 uses
-  //Lazarus, Free-Pascal, etc.
+  uPaneSplitter, //Lazarus, Free-Pascal, etc.
   Graphics, Classes, SysUtils, ComCtrls, StdCtrls, ColorBox, ExtCtrls, Dialogs,
   DividerBevel, LMessages, KASComboBox, KASToolPanel,
 
@@ -70,7 +70,7 @@ type
     pnlLeftPreview: TPanel;
     pnlPreviewCont: TKASToolPanel;
     pnlRightPreview: TPanel;
-    spPanelSplitter: TSplitter;
+    spPanelSplitter: TPaneSplitter;
     tbInactivePanelBrightness: TTrackBar;
     dbCurrentPath: TDividerBevel;
     lblPathActiveBack: TLabel;

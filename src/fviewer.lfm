@@ -673,7 +673,7 @@ object frmViewer: TfrmViewer
       end
     end
   end
-  object Splitter: TSplitter
+  object Splitter: TPaneSplitter
     Left = 170
     Height = 343
     Top = 0

@@ -1002,3 +1002,35 @@ navigation/tab-close invalidation and delayed target retention. Tests execute
 real bookmark and new-tab commands after changing focus/selection and verify
 that they act on the original right-pane folder, honoring the existing preference
 for opening tabs in the foreground or background.
+
+### One reusable divider across the application
+
+The existing `TPaneSplitter` is now the shared pane divider throughout `src`.
+Bookmarks, preview, the two file panes, tree/console/log, viewer, comparison,
+multi-rename and all existing resizable Options frames use it. Its Lazarus
+`TSplitter` base retains aligned/anchored sizing, constraints and rubber-band
+behavior. The shared class owns drawing, eight-logical-pixel thickness,
+DPI-scaled grip, blue hover, both input orientations, mouse capture, deferred
+resizing, cancellation and optional percentage hints. The main form's duplicate
+drag state machine and hint-window implementation are removed. Its callbacks
+retain percentage layout/persistence, bounds, the percentage context menu and
+50/50 double-click; sidebar callbacks retain saved widths.
+
+`CODEBASE_GUIDE.md` maps this component and the existing view/model, workers,
+bookmarks, preview, Windows integration, testing and packaging boundaries.
+`AGENTS.md` now requires reading that guide and relevant project documentation,
+tracing existing implementations and reusing shared components before revisions.
+The guide must be maintained when responsibilities/components change.
+
+Validation: `test-sort-preview.ps1` passes for identical divider widths/cursors,
+bookmark/preview/main dragging, deferred layout, cancellation, both main-pane
+orientations, 50/50 reset, width constraints and persistence. It opens Options
+through its existing `ShowOptions` entry point and loads every migrated Options
+frame plus viewer/comparison/multi-rename, checking all ten dialog dividers.
+An initial test incorrectly called the Options constructor directly and bypassed
+its required search-cache initialization; the fixture now uses the public
+entry point, and the rerun completes without application exceptions.
+`test-thispc-performance.ps1` also passes navigation, bookmarks, native menu
+sizing and 80-tab deferred layout/lifecycle checks; measured sidebar release
+times in that fixture were approximately 78-109 ms. Full Windows x64 DarkWin
+compilation passes with existing upstream compiler warnings.

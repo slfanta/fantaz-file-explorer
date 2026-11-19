@@ -26,7 +26,7 @@ unit fOptionsArchivers;
 interface
 
 uses
-  //Lazarus, Free-Pascal, etc.
+  uPaneSplitter, //Lazarus, Free-Pascal, etc.
   DividerBevel, Classes, SysUtils, StdCtrls, ExtCtrls, ComCtrls, EditBtn,
   Buttons, Menus, Dialogs,
   //DC
@@ -41,7 +41,7 @@ type
     pnlArchiverListbox: TPanel;
     lblArchiverListBox: TLabel;
     lbxArchiver: TListBox;
-    splArchiver: TSplitter;
+    splArchiver: TPaneSplitter;
     pnlArchiverCommands: TPanel;
     pnlArchiverButtons: TPanel;
     chkArchiverEnabled: TCheckBox;

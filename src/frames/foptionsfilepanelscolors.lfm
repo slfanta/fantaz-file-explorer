@@ -568,7 +568,7 @@ inherited frmOptionsFilePanelsColors: TfrmOptionsFilePanelsColors
       TabStop = True
       OnEnter = pnlRightPreviewEnter
     end
-    object spPanelSplitter: TSplitter
+    object spPanelSplitter: TPaneSplitter
       Left = 447
       Height = 230
       Top = 29

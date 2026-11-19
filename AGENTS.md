@@ -36,3 +36,20 @@ the transparent orange circle/white cursor in `pixmaps/mainicon/cursor`.
   user request.
 - At handoff, report the revision commit, checkpoint tag, validation performed,
   and any incomplete build or test checks.
+
+## Investigate and reuse the codebase
+
+- Before starting any feature, fix or revision, read `CODEBASE_GUIDE.md` and the
+  relevant guidance in `PROJECT_SETUP.md`. Inspect the project structure and
+  trace the relevant existing classes, base classes, callers and resource files
+  before designing another implementation. Search `src` and `components` first.
+- Extend existing models, controls and platform adapters when they fit. Keep
+  shared appearance, input handling and lifecycle rules in reusable components;
+  host forms should supply layout constraints and operation callbacks.
+- Use `TPaneSplitter` in `src/upanesplitter.pas` for pane dividers throughout the
+  application. Do not add another painted panel, raw splitter or per-form drag
+  implementation. Its LCL base supplies sizing/constraints; the shared class
+  supplies appearance, mouse capture, deferred resizing and position hints.
+- Update `CODEBASE_GUIDE.md` when adding a reusable component, changing its
+  responsibilities, or introducing a platform integration boundary. Keep this
+  map current so later work can find and reuse what already exists.

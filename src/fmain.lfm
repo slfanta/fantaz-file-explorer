@@ -57,7 +57,7 @@ object frmMain: TfrmMain
     TabOrder = 0
     Visible = False
   end
-  object TreeSplitter: TSplitter
+  object TreeSplitter: TPaneSplitter
     Left = 121
     Height = 191
     Top = 20
@@ -485,20 +485,19 @@ object frmMain: TfrmMain
           end
         end
       end
-      object MainSplitter: TPanel
+      object MainSplitter: TPaneSplitter
         Cursor = crHSplit
         Left = 429
         Height = 78
         Top = -40
         Width = 5
+        Align = alNone
         Anchors = []
-        BevelOuter = bvNone
         PopupMenu = pmSplitterPercent
-        TabOrder = 2
         OnDblClick = MainSplitterDblClick
-        OnMouseDown = MainSplitterMouseDown
-        OnMouseMove = MainSplitterMouseMove
-        OnMouseUp = MainSplitterMouseUp
+        OnCanOffset = MainSplitterCanOffset
+        OnPositionHint = MainSplitterPositionHint
+        OnMoved = MainSplitterMoved
       end
     end
   end
@@ -513,7 +512,7 @@ object frmMain: TfrmMain
     TabOrder = 2
     Visible = False
   end
-  object ConsoleSplitter: TSplitter
+  object ConsoleSplitter: TPaneSplitter
     Cursor = crVSplit
     Left = 0
     Height = 3
@@ -600,7 +599,7 @@ object frmMain: TfrmMain
       end
     end
   end
-  object LogSplitter: TSplitter
+  object LogSplitter: TPaneSplitter
     AnchorSideBottom.Control = seLogWindow
     Cursor = crVSplit
     Left = 0

@@ -30,7 +30,7 @@ unit fOptions;
 interface
 
 uses
-  ActnList, SysUtils, Classes, Controls, Forms, Dialogs, ExtCtrls, ComCtrls,
+  uPaneSplitter, ActnList, SysUtils, Classes, Controls, Forms, Dialogs, ExtCtrls, ComCtrls,
   Buttons, StdCtrls, LMessages, TreeFilterEdit, KASButtonPanel, fgl, uGlobs,
   fOptionsFrame, uDCUtils, EditBtn;
 
@@ -62,7 +62,7 @@ type
     sboxOptionsEditor: TScrollBox;
     TreeFilterEdit: TTreeFilterEdit;
     tvTreeView: TTreeView;
-    splOptionsSplitter: TSplitter;
+    splOptionsSplitter: TPaneSplitter;
     procedure btnCancelClick(Sender: TObject);
     procedure btnCancelMouseDown(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);

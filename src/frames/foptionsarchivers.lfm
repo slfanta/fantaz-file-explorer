@@ -47,7 +47,7 @@ inherited frmOptionsArchivers: TfrmOptionsArchivers
       TabOrder = 0
     end
   end
-  object splArchiver: TSplitter[1]
+  object splArchiver: TPaneSplitter[1]
     Left = 125
     Height = 642
     Top = 0

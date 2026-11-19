@@ -43,7 +43,7 @@ inherited frmOptionsToolTips: TfrmOptionsToolTips
       TabOrder = 0
     end
   end
-  object splToolTips: TSplitter[1]
+  object splToolTips: TPaneSplitter[1]
     Left = 125
     Height = 441
     Top = 39

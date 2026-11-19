@@ -28,7 +28,7 @@ unit fOptionsCustomColumns;
 interface
 
 uses
-  //Lazarus, Free-Pascal, etc.
+  uPaneSplitter, //Lazarus, Free-Pascal, etc.
   ComCtrls, Controls, Classes, SysUtils, StdCtrls, ExtCtrls, Forms, ColorBox,
   Buttons, Spin, Grids, Menus, Dialogs, LMessages, DividerBevel,
   //DC
@@ -130,8 +130,8 @@ type
     pnlPreviewCont: TKASToolPanel;
     pnlRight: TPanel;
     sneFontSize: TSpinEdit;
-    spGridArea: TSplitter;
-    spltBetweenPanels: TSplitter;
+    spGridArea: TPaneSplitter;
+    spltBetweenPanels: TPaneSplitter;
     stgColumns: TStringGrid;
     procedure btnGotoSetDefaultClick(Sender: TObject);
     procedure cmbFileSystemChange(Sender: TObject);

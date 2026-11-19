@@ -88,7 +88,7 @@ object frmOptions: TfrmOptions
       end
     end
   end
-  object splOptionsSplitter: TSplitter
+  object splOptionsSplitter: TPaneSplitter
     Left = 193
     Height = 437
     Top = 0

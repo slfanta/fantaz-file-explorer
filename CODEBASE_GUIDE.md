@@ -1,0 +1,120 @@
+# Fantaz File Explorer codebase guide
+
+Read this map and inspect the named implementation, base classes and callers
+before changing behavior. `PROJECT_SETUP.md` holds build prerequisites, feature
+history and validation notes; `AGENTS.md` holds the development/checkpoint rules.
+Preserve Double Commander attribution and internal compatibility identifiers.
+
+## Main UI and pane layout
+
+`src/fmain.pas` / `fmain.lfm` own the main window, menus, file-view notebooks,
+bookmarks and preview. Layout/persistence belongs here; generic control drawing
+and input belongs in shared controls. `src/upanelayout.pas` supplies the pure
+`FitSidePaneWidths` allocation function, preserving usable file-pane space.
+
+**All application pane dividers use `TPaneSplitter` in `src/upanesplitter.pas`.**
+This extends Lazarus `TSplitter`; it reuses LCL's aligned/anchored resizing,
+constraints, rubber-band indicator and callbacks. The shared class owns the
+eight-logical-pixel thickness, DPI-scaled grip, theme/hover colors, horizontal
+and vertical input, mouse capture, cancellation and optional position hint.
+Its default `rsLine` updates pane layout on release. Do not implement another
+drag state machine or divider painting in a form.
+
+- For ordinary side panes, set `Align` and the existing `OnCanResize` / `OnMoved`
+  callbacks. LCL finds the adjacent control through `ResizeControl`.
+- For an existing manually positioned layout, use `Align=alNone`, `Anchors=[]`,
+  `ResizeAnchor=akLeft` or `akTop`, and `ResizeControl`. `OnCanOffset` supplies
+  bounds; `OnMoved` applies the host's layout. `OnPositionHint` can format a
+  percentage while the shared control manages the hint window.
+- Read `Thickness` instead of hardcoding divider widths or layout gaps.
+  Main file panes retain percentage persistence, their 50/50 double-click and
+  percentage context menu. Bookmarks/preview retain their own saved widths.
+- Main tree/console/log, viewer, comparison, multi-rename, Options and its
+  resizable preview/editor frames use the same component. Resource classes and
+  Pascal fields must agree; the unit registers its streamed class at startup.
+
+Toolbar/icon controls already live in `components/KASToolBar`; bookmark and
+preview operation rows reuse these controls and the existing icon manager.
+
+Open Options through `ShowOptions` in `src/foptions.pas`, then use its
+`IOptionsDialog.GetEditor` path for pages. That entry point initializes the
+search cache before constructing `TfrmOptions`; a direct constructor call
+bypasses a prerequisite. Use the existing dialog/page lifecycle in tests too.
+
+## File model, views and background work
+
+`src/fileviews/ufileview.pas` is the file-view/model boundary. It owns listing,
+sorting, navigation and selection; `ufileviewwithgrid.pas` supplies grid behavior.
+Columns, Brief and Thumbnails derive from this structure. `umediacollectionview`
+extends the thumbnail view, retaining its file operations, thumbnail workers,
+cache, selection and navigation. Its geometry/style is in
+`src/umediacollectionstyle.pas`; the shipped readable defaults are
+`install/media-collection.ini`.
+
+Use the file source interfaces and operation classes for navigation/operations.
+This PC is a registered virtual source with its own source-owned view; it is not
+a fake filesystem path. `uautomaticviewmode.pas` coordinates optional layout and
+folder sort defaults using the cached `ufolderviewpolicy.pas` metadata worker.
+Manual choices and pending classification are separate state. Keep storage,
+shell metadata, decoders and enumeration off the UI thread.
+
+`src/ufilesorting.pas` supplies existing sort construction/comparison. Commands
+and actions are connected by `src/umaincommands.pas` and `fmain.lfm`; published
+`cm_*` names remain compatible with shortcuts and menu command dispatch.
+
+## Bookmarks and preview
+
+`src/ufolderbookmarks.pas` is the ordered folder/label model and serialization.
+`src/ubookmarkspane.pas` owns its UI, context menus, reorder and operation toolbar.
+Only explicit Save changes the startup bookmark list; import/export serve
+migration/backup. Opening a bookmark targets the fixed left file pane.
+
+`src/umediapreviewpane.pas` owns the preview surface/player controls. Existing
+text/image workers perform bounded asynchronous reads/decoding. Selection
+updates are delayed/coalesced; hidden panes stop playback and decoding. Reuse
+these workers and caches instead of adding another synchronous media reader.
+
+## Windows integration and folder context menus
+
+The existing `src/platform/win/ushellcontextmenu.pas` handles file/background
+menus and Windows submenu/owner-draw messages. Local folder menus are isolated
+by `ufoldercontextmenu.pas`: it captures targets, starts the native helper and
+polls without waiting. It cancels stale/closed-view requests and falls back to
+Fantaz actions if construction fails or exceeds three seconds.
+
+`src/platform/win/shellbridge/FolderMenu.cpp` builds the **Windows** folder menu
+and adds only New Tab and Add to bookmarks, with the real Fantaz application
+icon. Windows retains native submenu handles, owner drawing and invocation.
+Open/inline rename return to the originating Fantaz pane; other shell commands
+run in the helper. Clipboard commands flush their data before helper exit.
+
+The observed Baidu `YunShellExt` handler deadlocks in `DllMain` while creating a
+shell view. The helper supplies Windows `SHCreateDefaultContextMenu` with private
+temporary copies of the Directory/Folder/AllFilesystemObjects class keys and
+omits that handler in those copies only. Global Windows/app registrations are
+untouched. Private keys are deleted by the helper and by the host on failure.
+Do not restore synchronous extension loading on Fantaz's UI thread.
+
+The same `fantaz-shell.exe` contains the separate `OpenInFolder.*` reveal adapter;
+its existing folder/file-selection protocol must stay compatible. Build it with
+`tools/build-shell-bridge.ps1`. Windows replacement/startup changes remain in
+their existing integration scripts and Options pages.
+
+## Validation and shipping
+
+Use the existing full-app test runners under `tools/test-*.ps1` with isolated
+settings and generated benign fixtures. Extend the closest regression rather
+than creating a second feature implementation just for tests. Relevant runners:
+
+- `test-sort-preview.ps1`: real sort menus, selection, pane geometry and dragging.
+- `test-folder-context-menu.ps1`: native menu/bitmaps and isolated helper lifecycle.
+- `test-media-collection.ps1`: fixed gaps, zoom, box selection and thumbnail cache.
+- `test-automatic-view.ps1`: templates, manual choices, navigation and stale work.
+- `test-thispc-performance.ps1`: source lifecycle, bookmarking and pane resizing.
+- `test-tray-resident.ps1` / `test-shell-reveal.ps1`: residency and external reveal.
+
+Build/package through `build-portable.ps1` and `build-redistributables.ps1`.
+Each coherent revision requires a commit and increasing checkpoint tag. Shipping
+packages require a clean checkpoint and retain GPL/third-party notices. The
+resident app must Quit before `update-portable.ps1` replaces its executable;
+closing a window merely hides it. Preserve user settings and saved bookmarks.

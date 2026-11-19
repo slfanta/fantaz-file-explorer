@@ -26,7 +26,7 @@ unit fOptionsToolTips;
 interface
 
 uses
-  Classes, SysUtils, FileUtil, DividerBevel, Forms, Controls, StdCtrls, Buttons,
+  uPaneSplitter, Classes, SysUtils, FileUtil, DividerBevel, Forms, Controls, StdCtrls, Buttons,
   Menus, ExtCtrls, Dialogs, KASButton, fOptionsFrame, uInfoToolTip;
 
 type
@@ -40,7 +40,7 @@ type
     pnlToolTipsListbox: TPanel;
     lblToolTipsListBox: TLabel;
     lsbCustomFields: TListBox;
-    splToolTips: TSplitter;
+    splToolTips: TPaneSplitter;
     pnlConfigurationToolTips: TPanel;
     pnlTooltipButtons: TPanel;
     btnApplyToolTipsFileType: TBitBtn;

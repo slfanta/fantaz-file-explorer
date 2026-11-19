@@ -409,7 +409,7 @@ type
     nbConsole: TPageControl;
     pgConsole: TTabSheet;
     pnlCmdLine: TPanel;
-    MainSplitter: TPanel;
+    MainSplitter: TPaneSplitter;
     MainToolBar: TKASToolBar;
     MiddleToolBar: TKASToolBar;
     mnuOpenVFSList: TMenuItem;
@@ -430,7 +430,7 @@ type
     btnRightHome: TSpeedButton;
     btnRightUp: TSpeedButton;
     btnRightRoot: TSpeedButton;
-    LogSplitter: TSplitter;
+    LogSplitter: TPaneSplitter;
     pmColumnsMenu: TPopupMenu;
     pmDropMenu: TPopupMenu;
     pmTabMenu: TPopupMenu;
@@ -439,7 +439,7 @@ type
     seLogWindow: TSynEdit;
     btnRightEqualLeft: TSpeedButton;
     btnLeftEqualRight: TSpeedButton;
-    ConsoleSplitter: TSplitter;
+    ConsoleSplitter: TPaneSplitter;
     tbDelete: TMenuItem;
     tbEdit: TMenuItem;
     mnuMain: TMainMenu;
@@ -543,7 +543,7 @@ type
     pmToolBar: TPopupMenu;
     MainTrayIcon: TTrayIcon;
     TreePanel: TPanel;
-    TreeSplitter: TSplitter;
+    TreeSplitter: TPaneSplitter;
     ShellTreeView: TCustomTreeView;
     miLine10: TMenuItem;
     miLine11: TMenuItem;
@@ -647,12 +647,9 @@ type
     procedure FormUTF8KeyPress(Sender: TObject; var UTF8Key: TUTF8Char);
     procedure FormWindowStateChange(Sender: TObject);
     procedure MainSplitterDblClick(Sender: TObject);
-    procedure MainSplitterMouseDown(Sender: TObject; Button: TMouseButton;
-      Shift: TShiftState; X, Y: Integer);
-    procedure MainSplitterMouseMove(Sender: TObject; Shift: TShiftState; X,
-      Y: Integer);
-    procedure MainSplitterMouseUp(Sender: TObject; Button: TMouseButton;
-      Shift: TShiftState; X, Y: Integer);   
+    procedure MainSplitterCanOffset(Sender: TObject; var Offset: Integer; var Accept: Boolean);
+    procedure MainSplitterPositionHint(Sender: TObject; APosition: Integer; var AText: String);
+    procedure MainSplitterMoved(Sender: TObject);
     procedure MainTrayIconClick(Sender: TObject);
     procedure lblDriveInfoDblClick(Sender: TObject);
     procedure MainToolBarDragDrop(Sender, Source: TObject; X, Y: Integer);
@@ -738,7 +735,6 @@ type
     FMainSplitterPos: Double;
     PanelSelected: TFilePanelSelect;
     DrivesList : TDrivesList;
-    MainSplitterHintWnd: THintWindow;
     HiddenToTray: Boolean;
     HidingTrayIcon: Boolean; // @true if the icon is in the process of hiding
     nbLeft, nbRight: TFileViewNotebook;
@@ -748,9 +744,9 @@ type
     FStartupExternalLaunch: Boolean;
     FQuitRequested, FSessionEnding: Boolean;
     FBookmarksPane: TBookmarksPane;
-    FBookmarksSplitter: TSplitter;
+    FBookmarksSplitter: TPaneSplitter;
     FMediaPreview: TMediaPreviewPane;
-    FPreviewSplitter: TSplitter;
+    FPreviewSplitter: TPaneSplitter;
     FThisPCMenu, FThisPCBookmarkMenu: TMenuItem;
     FSaveBookmarksMenu: TMenuItem;
     FRightPaneVisible: Boolean;
@@ -785,8 +781,6 @@ type
 
     // frost_asm begin
     // mainsplitter
-    MainSplitterLeftMouseBtnDown: Boolean;
-    MainSplitterMouseDownX, MainSplitterMouseDownY: Integer;
     FResizingFilePanels: Boolean;
     // lastWindowState
     lastWindowState:TWindowState;
@@ -1304,6 +1298,8 @@ begin
 
   LoadTabs;
 
+  MainSplitter.ResizeControl := pnlLeft;
+
   FBookmarksPane := TBookmarksPane.Create(Self, gpCfgDir + 'bookmarks.json');
   // Align before the optional directory tree as well as both file panes.
   FBookmarksPane.Left := -FBookmarksPane.Width;
@@ -1311,11 +1307,9 @@ begin
   FBookmarksPane.MatchHeaderHeight(mnuMain.Height);
   FBookmarksPane.OnOpenFolder := @OpenBookmarkFolder;
   UpdateBookmarkFolder;
-  FBookmarksSplitter := TSplitter.Create(Self);
+  FBookmarksSplitter := TPaneSplitter.Create(Self);
   FBookmarksSplitter.Parent := Self;
   FBookmarksSplitter.Align := alLeft;
-  FBookmarksSplitter.ResizeStyle := rsLine;
-  FBookmarksSplitter.AutoSnap := False;
   FBookmarksSplitter.MinSize := MulDiv(120, Screen.PixelsPerInch, 96);
   FBookmarksSplitter.OnCanResize := @SidePaneCanResize;
   FBookmarksSplitter.OnMoved := @SidePaneMoved;
@@ -1337,8 +1331,6 @@ begin
   FPreviewSplitter.Parent := Self;
   FPreviewSplitter.Align := alRight;
   FPreviewSplitter.Left := FMediaPreview.Left - FPreviewSplitter.Width;
-  FPreviewSplitter.ResizeStyle := rsLine;
-  FPreviewSplitter.AutoSnap := False;
   FPreviewSplitter.MinSize := MulDiv(200, Screen.PixelsPerInch, 96);
   FPreviewSplitter.OnCanResize := @SidePaneCanResize;
   FPreviewSplitter.OnMoved := @SidePaneMoved;
@@ -2361,121 +2353,67 @@ end;
 
 procedure TfrmMain.MainSplitterDblClick(Sender: TObject);
 begin
-  // To prevent MainSplitterMouseUp processing
-  MainSplitterLeftMouseBtnDown:=false;
-  MainSplitter.ParentColor:=true;
-  // Set splitter to 50/50
+  MainSplitter.CancelDrag;
   Commands.DoPanelsSplitterPerPos(50);
 end;
 
-procedure TfrmMain.MainSplitterMouseDown(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X, Y: Integer);
+procedure TfrmMain.MainSplitterCanOffset(Sender: TObject; var Offset: Integer; var Accept: Boolean);
+var CurrentPosition, Minimum, Maximum, Delta: Integer;
 begin
-  if (Button=mbLeft) and (not MainSplitterLeftMouseBtnDown) then
+  Minimum := MulDiv(120, Screen.PixelsPerInch, 96);
+  if not gHorizontalFilePanels then
   begin
-   // Under Linux MainSplitter.Color:=clBlack Doesn't work
-   MainSplitter.ParentColor:=true;
-   MainSplitter.Color:=ColorToRGB(clBlack);
-
-   MainSplitterMouseDownX:=X;
-   MainSplitterMouseDownY:=Y;
-   MainSplitterLeftMouseBtnDown:=true;
+    Delta := IfThen(MiddleToolBar.Visible, MiddleToolBar.Width);
+    Maximum := pnlNotebooks.ClientWidth - MainSplitter.Width - Delta - Minimum;
+  end
+  else
+  begin
+    Delta := IfThen(MiddleToolBar.Visible, MiddleToolBar.Height);
+    Maximum := pnlNotebooks.ClientHeight - MainSplitter.Height - Delta - Minimum;
   end;
+  CurrentPosition := MainSplitter.GetSplitterPosition;
+  Offset := EnsureRange(CurrentPosition + Offset, Min(Minimum, Max(0, Maximum)), Max(0, Maximum)) - CurrentPosition;
+  Accept := True;
 end;
 
-procedure TfrmMain.MainSplitterMouseMove(Sender: TObject; Shift: TShiftState;
-  X, Y: Integer);
-var
-  Rect: TRect;
-  sHint: String;
-  Delta: Integer;
-  APoint: TPoint;
-  Moved: Boolean = False;
+procedure TfrmMain.MainSplitterPositionHint(Sender: TObject; APosition: Integer; var AText: String);
+var Available, Delta: Integer;
 begin
-  if MainSplitterLeftMouseBtnDown then
+  if not gHorizontalFilePanels then
   begin
-    if not gHorizontalFilePanels and
-       (MainSplitter.Left + X > MainSplitter.Width) and
-       (MainSplitter.Left + X + MainSplitter.Width < pnlNotebooks.Width) then
+    Delta := IfThen(MiddleToolBar.Visible, MiddleToolBar.Width);
+    Available := pnlNotebooks.ClientWidth - MainSplitter.Width - Delta;
+  end
+  else
+  begin
+    Delta := IfThen(MiddleToolBar.Visible, MiddleToolBar.Height);
+    Available := pnlNotebooks.ClientHeight - MainSplitter.Height - Delta;
+  end;
+  AText := FloatToStrF(EnsureRange(APosition * 100.0 / Max(1, Available), 0.0, 100.0), ffFixed, 15, 1) + '%';
+end;
+
+procedure TfrmMain.MainSplitterMoved(Sender: TObject);
+var Available, Delta: Integer;
+begin
+  if FResizingFilePanels then Exit;
+  FResizingFilePanels := True;
+  try
+    if not gHorizontalFilePanels then
     begin
-      MainSplitter.Left := MainSplitter.Left + X - MainSplitterMouseDownX;
-      Moved := True;
+      Delta := IfThen(MiddleToolBar.Visible, MiddleToolBar.Width);
+      Available := pnlNotebooks.ClientWidth - MainSplitter.Width - Delta;
+      FMainSplitterPos := MainSplitter.Left * 100.0 / Max(1, Available);
+      pnlLeft.Width := MainSplitter.Left;
     end
-    else if gHorizontalFilePanels and
-       (MainSplitter.Top + Y > MainSplitter.Height) and
-       (MainSplitter.Top + Y + MainSplitter.Height < pnlNotebooks.Height) then
+    else
     begin
-      MainSplitter.Top := MainSplitter.Top + Y - MainSplitterMouseDownY;
-      Moved := True;
+      Delta := IfThen(MiddleToolBar.Visible, MiddleToolBar.Height);
+      Available := pnlNotebooks.ClientHeight - MainSplitter.Height - Delta;
+      FMainSplitterPos := MainSplitter.Top * 100.0 / Max(1, Available);
+      pnlLeft.Height := MainSplitter.Top;
     end;
-
-    if Moved then
-    begin
-      // create hint
-      if not Assigned(MainSplitterHintWnd) then
-      begin
-        MainSplitterHintWnd := THintWindow.Create(nil);
-        MainSplitterHintWnd.Color := Application.HintColor;
-      end;
-
-      // calculate percent
-      if not gHorizontalFilePanels then
-      begin
-        Delta:= IfThen(MiddleToolBar.Visible, MiddleToolBar.Width);
-        FMainSplitterPos:= MainSplitter.Left * 100 / (pnlNotebooks.Width-MainSplitter.Width - Delta);
-      end
-      else begin
-        Delta:= IfThen(MiddleToolBar.Visible, MiddleToolBar.Height);
-        FMainSplitterPos:= MainSplitter.Top * 100 / (pnlNotebooks.Height-MainSplitter.Height - Delta);
-      end;
-
-      // generate hint text
-      sHint:= FloatToStrF(FMainSplitterPos, ffFixed, 15, 1) + '%';
-
-      // calculate hint position
-      Rect:= MainSplitterHintWnd.CalcHintRect(200, sHint, nil);
-      APoint:= Mouse.CursorPos;
-      with Rect do
-      begin
-        Right:= APoint.X + 8 + Right;
-        Bottom:= APoint.Y + 12 + Bottom;
-        Left:= APoint.X + 8;
-        Top:= APoint.Y + 12;
-      end;
-
-      // show hint
-      MainSplitterHintWnd.ActivateHint(Rect, sHint);
-    end;
-  end;
+  finally FResizingFilePanels := False; end;
 end;
-
-procedure TfrmMain.MainSplitterMouseUp(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X, Y: Integer);
-begin
-  // hide and destroy hint
-  if Assigned(MainSplitterHintWnd) then
-  begin
-    MainSplitterHintWnd.Hide;
-    FreeAndNil(MainSplitterHintWnd);
-  end;
-
-  if (MainSplitterLeftMouseBtnDown) then
-  begin
-    MainSplitter.ParentColor:=true;
-    MainSplitterLeftMouseBtnDown:=false;
-
-    if not FResizingFilePanels then
-    begin
-      FResizingFilePanels := True;
-      if not gHorizontalFilePanels then
-        pnlLeft.Width := MainSplitter.Left
-      else
-        pnlLeft.Height := MainSplitter.Top;
-      FResizingFilePanels := False;
-    end;
-  end;
-end;
-
 procedure TfrmMain.MainTrayIconClick(Sender: TObject);
 begin
   // Only react to clicks if the icon is not scheduled to be hidden.
@@ -4551,14 +4489,14 @@ begin
     MainSplitter.Left   := pnlLeft.Width;
     MainSplitter.Top    := pnlLeft.Top;
     MainSplitter.Height := pnlLeft.Height;
-    MainSplitter.Width  := 3;
+    MainSplitter.Width  := MainSplitter.Thickness;
   end
   else
   begin
     MainSplitter.Top    := pnlLeft.Height;
     MainSplitter.Left   := pnlLeft.Left;
     MainSplitter.Width  := pnlLeft.Width;
-    MainSplitter.Height := 3;
+    MainSplitter.Height := MainSplitter.Thickness;
   end;
 end;
 
@@ -4626,13 +4564,13 @@ begin
     begin
       pnlLeft.BorderSpacing.Bottom:= 0;
       Delta:= IfThen(MiddleToolBar.Visible, MiddleToolBar.Width);
-      pnlLeft.BorderSpacing.Right:= 4 - (pnlNotebooks.Width - Delta) mod 2;
+      pnlLeft.BorderSpacing.Right:= MainSplitter.Thickness + (pnlNotebooks.Width - Delta - MainSplitter.Thickness) mod 2;
       pnlLeft.Width := Round(Double(pnlNotebooks.Width - pnlLeft.BorderSpacing.Right - Delta) * FMainSplitterPos / 100.0);
     end
     else begin
       pnlLeft.BorderSpacing.Right:= 0;
       Delta:= IfThen(MiddleToolBar.Visible, MiddleToolBar.Height);
-      pnlLeft.BorderSpacing.Bottom:= 4 - (pnlNotebooks.Height - Delta) mod 2;
+      pnlLeft.BorderSpacing.Bottom:= MainSplitter.Thickness + (pnlNotebooks.Height - Delta - MainSplitter.Thickness) mod 2;
       pnlLeft.Height := Round(Double(pnlNotebooks.Height - pnlLeft.BorderSpacing.Bottom - Delta) * FMainSplitterPos / 100.0);
     end;
     FResizingFilePanels := False;
@@ -6114,20 +6052,22 @@ begin
     begin
       pnlLeft.Align := alTop;
       pnlLeft.BorderSpacing.Right  := 0;
-      pnlLeft.BorderSpacing.Bottom := 3;
-      MainSplitter.Cursor := crVSplit;
+      pnlLeft.BorderSpacing.Bottom := MainSplitter.Thickness;
+      MainSplitter.ResizeAnchor := akTop;
       MiddleToolBar.Align:= alTop;
       MiddleToolBar.Top:= pnlLeft.Height + 1;
     end
     else
     begin
       pnlLeft.Align := alLeft;
-      pnlLeft.BorderSpacing.Right  := 3;
+      pnlLeft.BorderSpacing.Right  := MainSplitter.Thickness;
       pnlLeft.BorderSpacing.Bottom := 0;
-      MainSplitter.Cursor := crHSplit;
+      MainSplitter.ResizeAnchor := akLeft;
       MiddleToolBar.Align:= alLeft;
       MiddleToolBar.Left:= pnlLeft.Width + 1;
     end;
+
+    MainSplitter.ResizeControl := pnlLeft;
 
     (* Middle Tool Bar *)
     MiddleToolbar.Visible:= gMiddleToolBar;

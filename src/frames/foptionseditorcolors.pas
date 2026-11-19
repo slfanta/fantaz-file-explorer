@@ -29,7 +29,7 @@ unit fOptionsEditorColors;
 interface
 
 uses
-  Classes, SysUtils, FileUtil, SynEdit, Forms, Controls, StdCtrls, ExtCtrls,
+  uPaneSplitter, Classes, SysUtils, FileUtil, SynEdit, Forms, Controls, StdCtrls, ExtCtrls,
   ColorBox, ComCtrls, Dialogs, Menus, Buttons, fOptionsFrame, DividerBevel, types,
   LMessages, Graphics, SynEditHighlighter, SynUniClasses, SynUniRules, dmHigh,
   LCLVersion, uHighlighters
@@ -67,7 +67,7 @@ type
     PnlTop2: TPanel;
     pnlUnderline: TPanel;
     btnResetMask: TSpeedButton;
-    Splitter1: TSplitter;
+    Splitter1: TPaneSplitter;
     pnlFileExtensions: TPanel;
     tbtnGlobal: TToolButton;
     tbtnLocal: TToolButton;
