@@ -1034,3 +1034,15 @@ entry point, and the rerun completes without application exceptions.
 sizing and 80-tab deferred layout/lifecycle checks; measured sidebar release
 times in that fixture were approximately 78-109 ms. Full Windows x64 DarkWin
 compilation passes with existing upstream compiler warnings.
+
+### Retain native menu dialogs after invocation
+
+The folder-menu host now pumps its STA messages after native invocation while
+extension-owned dialogs remain visible, with a brief settling interval for
+posted window creation. A handler returning from InvokeCommand no longer causes
+the host to immediately tear down a still-open native dialog. Fantaz has already
+detached and stays responsive. The native test creates an offscreen owned window
+that closes through a timer, verifies the message loop services it, and checks
+the host returns only after it closes; menu/submenu and transparent icon checks
+continue to exercise the shipping builder. Existing shell-reveal regression
+also passes exact file selection/scrolling (about 719 ms in its fixture).

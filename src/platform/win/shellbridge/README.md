@@ -23,6 +23,8 @@ Shell extensions never load into Fantaz's GUI for this path. The host observes
 readiness without waiting and falls back after three seconds of construction.
 Once a native operation starts it can finish independently of Fantaz's window.
 Clipboard operations flush the data before the helper exits.
+Native invocation also retains the helper's message loop while extension-owned
+dialogs remain visible, including handlers that return before their UI closes.
 
 The installed Baidu YunShellExt handler was observed deadlocking inside DllMain
 while creating a shell view. Windows' SHCreateDefaultContextMenu is therefore

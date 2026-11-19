@@ -226,6 +226,37 @@ void AddFantazItems(HMENU menu, const Request& request, HBITMAP icon) {
         InsertMenuW(menu, position, MF_BYPOSITION | MF_SEPARATOR, 0, nullptr);
 }
 
+bool HasNativeWindows(HWND owner) {
+    struct Search { HWND owner; bool found; } search{owner, false};
+    EnumWindows([](HWND window, LPARAM parameter) -> BOOL {
+        auto search = reinterpret_cast<Search*>(parameter);
+        DWORD process = 0;
+        GetWindowThreadProcessId(window, &process);
+        if (window != search->owner && process == GetCurrentProcessId() && IsWindowVisible(window)) {
+            search->found = true;
+            return FALSE;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&search));
+    return search.found;
+}
+
+void WaitForNativeWindows(HWND owner) {
+    // InvokeCommand may return before an extension's property/dialog window
+    // closes. Keep its STA and owner alive, while Fantaz is already detached.
+    const auto settle = GetTickCount64() + 200;
+    do {
+        MSG message{};
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+            if (message.message == WM_QUIT) return;
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+        if (GetTickCount64() >= settle && !HasNativeWindows(owner)) return;
+        MsgWaitForMultipleObjectsEx(0, nullptr, 50, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    } while (true);
+}
+
 #ifdef FANTAZ_MENU_TEST
 int InspectFolderMenu(HMENU menu, IContextMenu* shell, const Request& request);
 #endif
@@ -335,6 +366,7 @@ int ShowFolderMenu(HINSTANCE instance, const wchar_t* requestPath) {
                 invoke.ptInvoke = request.point;
                 hr = menu->InvokeCommand(reinterpret_cast<CMINVOKECOMMANDINFO*>(&invoke));
                 if (_stricmp(verb, "copy") == 0 || _stricmp(verb, "cut") == 0) OleFlushClipboard();
+                WaitForNativeWindows(window);
                 result = SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_CANCELLED) ? 0 : 4;
             }
         } else result = 0;

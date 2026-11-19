@@ -87,6 +87,8 @@ and adds only New Tab and Add to bookmarks, with the real Fantaz application
 icon. Windows retains native submenu handles, owner drawing and invocation.
 Open/inline rename return to the originating Fantaz pane; other shell commands
 run in the helper. Clipboard commands flush their data before helper exit.
+After native invocation, the helper pumps messages while its native dialogs
+remain visible, so an extension returning early does not lose its UI.
 
 The observed Baidu `YunShellExt` handler deadlocks in `DllMain` while creating a
 shell view. The helper supplies Windows `SHCreateDefaultContextMenu` with private

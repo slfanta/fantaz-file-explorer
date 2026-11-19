@@ -105,6 +105,21 @@ int wmain(int argc, wchar_t** argv) {
         Check(GetSubMenu(synthetic, 4) == submenu && GetMenuItemID(submenu, 0) == 77,
             "Shell submenu handle and command remain unchanged");
         DestroyMenu(synthetic); DeleteObject(icon);
+        WNDCLASSW dialogClass{};
+        dialogClass.hInstance = wc.hInstance;
+        dialogClass.lpszClassName = L"FantazNativeDialogLifecycleTest";
+        dialogClass.lpfnWndProc = [](HWND window, UINT message, WPARAM wp, LPARAM lp) -> LRESULT {
+            if (message == WM_TIMER) { DestroyWindow(window); return 0; }
+            return DefWindowProcW(window, message, wp, lp);
+        };
+        RegisterClassW(&dialogClass);
+        HWND dialog = CreateWindowW(dialogClass.lpszClassName, L"Lifecycle fixture", WS_POPUP,
+            -32000, -32000, 1, 1, parent, nullptr, wc.hInstance, nullptr);
+        ShowWindow(dialog, SW_SHOWNOACTIVATE);
+        Check(HasNativeWindows(parent), "Find a native extension dialog owned by the helper");
+        SetTimer(dialog, 1, 50, nullptr);
+        WaitForNativeWindows(parent);
+        Check(!IsWindow(dialog), "Pump native dialog messages and retain the host until it closes");
         const int result = ShowFolderMenu(wc.hInstance, argv[2]);
         DestroyWindow(parent); DeleteFileW(argv[2]);
         Check(result == 0, "Query the real Windows folder menu and merge Fantaz entries");
