@@ -1046,3 +1046,27 @@ that closes through a timer, verifies the message loop services it, and checks
 the host returns only after it closes; menu/submenu and transparent icon checks
 continue to exercise the shipping builder. Existing shell-reveal regression
 also passes exact file selection/scrolling (about 719 ms in its fixture).
+
+### Reduce work during native title-bar movement
+
+`TfrmMain` previously queued a delayed callback for every move/size notification.
+Each processed callback synchronized the invisible application owner form through
+SetBounds, including every native drag step. The movement fixture observed 119
+hidden-owner moves during 120 position updates, despite no pane size/paint work.
+The Win32 main-window subclass now tracks native enter/exit-size-move boundaries
+and defers that synchronization until release. The visible window remains under
+normal Windows movement; live resize layout and DPI handling stay with LCL.
+Other bounds changes use a single pending callback instead of queuing duplicates.
+The subclass removes itself on native window destruction/recreation.
+
+`tools/test-window-move.ps1` builds the real app with isolated settings and 80
+drive-root tabs. It checks zero hidden-owner movement during dragging, one final
+sync, no pure-move pane resizing/repainting, final saved position/dimensions,
+live resize, maximize/restore and programmatic placement. It also drives the
+actual Windows SC_MOVE modal loop with posted arrow/Return messages and a timer,
+leaving the physical cursor untouched. An empty form provides a timing reference.
+In the initial two-tab fixture, form-handler time for 120 position updates fell
+from about 187 ms to 49-62 ms; total movement timing remained around 11-13 ms per
+update, close to the empty form. These timings include Windows/compositor and
+desktop scheduling and do not establish a guaranteed frame rate. The 80-tab
+fixture passes the same movement and persistence invariants.

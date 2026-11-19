@@ -12,6 +12,16 @@ bookmarks and preview. Layout/persistence belongs here; generic control drawing
 and input belongs in shared controls. `src/upanelayout.pas` supplies the pure
 `FitSidePaneWidths` allocation function, preserving usable file-pane space.
 
+The visible `TfrmMain` is owned by a hidden `TfrmHackForm` application form.
+`fmain.pas` keeps that dialog/ownership anchor at the visible form's final bounds.
+On Win32, its native subclass tracks `WM_ENTERSIZEMOVE`/`WM_EXITSIZEMOVE` and
+defers anchor synchronization until release. Position-only dragging must not
+move the hidden owner per step or relayout/repaint file views. Programmatic
+placement, maximize/restore and resize still synchronize through one queued
+`QueueBoundsSync` callback. Keep this lifecycle distinction when modifying
+window geometry; `test-window-move.ps1` covers it with 80 tabs and a real native
+modal move loop without changing the user's cursor position.
+
 **All application pane dividers use `TPaneSplitter` in `src/upanesplitter.pas`.**
 This extends Lazarus `TSplitter`; it reuses LCL's aligned/anchored resizing,
 constraints, rubber-band indicator and callbacks. The shared class owns the
@@ -109,6 +119,7 @@ settings and generated benign fixtures. Extend the closest regression rather
 than creating a second feature implementation just for tests. Relevant runners:
 
 - `test-sort-preview.ps1`: real sort menus, selection, pane geometry and dragging.
+- `test-window-move.ps1`: native window dragging, hidden-owner updates and saved bounds.
 - `test-folder-context-menu.ps1`: native menu/bitmaps and isolated helper lifecycle.
 - `test-media-collection.ps1`: fixed gaps, zoom, box selection and thumbnail cache.
 - `test-automatic-view.ps1`: templates, manual choices, navigation and stale work.

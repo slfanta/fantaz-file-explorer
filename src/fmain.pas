@@ -40,6 +40,7 @@ unit fMain;
 interface
 
 uses
+  {$IFDEF LCLWIN32}Windows,{$ENDIF}
   ufavoritetabs, Graphics, Forms, Menus, Controls, StdCtrls, ExtCtrls, ActnList,
   Buttons, SysUtils, Classes, SynEdit, LCLType, ComCtrls, LResources,
   KASToolBar, KASComboBox, uFilePanelSelect, uBriefFileView, VTEmuCtl, VTEmuPty,
@@ -795,11 +796,12 @@ type
     FRestoredTop: Integer;
     FRestoredWidth: Integer;
     FRestoredHeight: Integer;
-    FDelayedEventCtr: Integer;
+    FBoundsSyncQueued, FInteractiveBoundsChange: Boolean;
     FDelayedWMMove, FDelayedWMSize: Boolean;
 
     procedure AutomaticViewChanged(View: TFileView);
     procedure DelayedEvent(Data: PtrInt);
+    procedure QueueBoundsSync;
 
     procedure CheckCommandLine(ShiftEx: TShiftState; var Key: Word);
     function ExecuteCommandFromEdit(sCmd: String; bRunInTerm: Boolean): Boolean;
@@ -1024,6 +1026,9 @@ uses
   uColumnsFileView, dmHigh, uFileSourceOperationMisc, uPaneLayout, uFolderBookmarks, uThisPCPath
 {$IFDEF MSWINDOWS}
   , uShellFileSource, uNetworkThread, uMyWindows
+{$ENDIF}
+{$IFDEF LCLWIN32}
+  , CommCtrl
 {$ENDIF}
 {$IFDEF DARWIN}
   , uCocoaModernFormConfig
@@ -4261,6 +4266,29 @@ begin
   FrameRight.SetDragCursor(Shift);
 end;
 
+{$IFDEF LCLWIN32}
+function MainWindowBoundsProc(AWindow: HWND; Msg: UINT; AWParam: Windows.WPARAM;
+  ALParam: Windows.LPARAM; SubclassId: UINT_PTR; RefData: DWORD_PTR): LRESULT; stdcall;
+var Main: TfrmMain;
+begin
+  Main := TfrmMain(RefData);
+  case Msg of
+    WM_ENTERSIZEMOVE: Main.FInteractiveBoundsChange := True;
+    WM_EXITSIZEMOVE:
+      begin
+        Main.FInteractiveBoundsChange := False;
+        Main.QueueBoundsSync;
+      end;
+    WM_NCDESTROY:
+      begin
+        Main.FInteractiveBoundsChange := False;
+        RemoveWindowSubclass(AWindow, @fMain.MainWindowBoundsProc, SubclassId);
+      end;
+  end;
+  Result := DefSubclassProc(AWindow, Msg, AWParam, ALParam);
+end;
+{$ENDIF}
+
 procedure TfrmMain.CreateWnd;
 var
   bFirst: Boolean;
@@ -4271,6 +4299,10 @@ begin
   if bFirst then LoadWindowState;
 
   inherited CreateWnd;
+
+  {$IFDEF LCLWIN32}
+  SetWindowSubclass(Handle, @MainWindowBoundsProc, 1, DWORD_PTR(Self));
+  {$ENDIF}
 
   if bFirst then UpdateActionIcons;
 
@@ -4285,8 +4317,7 @@ begin
   if not (csDestroying in ComponentState) then
   begin
     FDelayedWMMove := True;
-    Inc(FDelayedEventCtr);
-    Application.QueueAsyncCall(@DelayedEvent, 0);
+    QueueBoundsSync;
   end;
 end;
 
@@ -4304,8 +4335,7 @@ begin
   if not (csDestroying in ComponentState) then
   begin
     FDelayedWMSize := True;
-    Inc(FDelayedEventCtr);
-    Application.QueueAsyncCall(@DelayedEvent, 0);
+    QueueBoundsSync;
   end;
 end;
 
@@ -7818,12 +7848,20 @@ begin
   UpdateSelectedDrives;
 end;
 
+procedure TfrmMain.QueueBoundsSync;
+begin
+  if FInteractiveBoundsChange or FBoundsSyncQueued or (csDestroying in ComponentState) then Exit;
+  FBoundsSyncQueued := True;
+  Application.QueueAsyncCall(@DelayedEvent, 0);
+end;
+
 procedure TfrmMain.DelayedEvent(Data: PtrInt);
 begin
-  { discard duplicate calls, accept last call only }
-  Dec(FDelayedEventCtr);
-  if FDelayedEventCtr > 0 then
-    Exit;
+  FBoundsSyncQueued := False;
+  // The hidden application form is only a dialog/ownership anchor. Moving it
+  // for every native drag step repeats native positioning/owner notifications.
+  // Keep the real form live, then synchronize this anchor once on drop.
+  if FInteractiveBoundsChange then Exit;
   { update restored bounds }
   if WindowState = wsNormal then
   begin
