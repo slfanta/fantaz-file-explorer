@@ -28,7 +28,8 @@ interface
 
 uses
   Classes, SysUtils, ActnList, uFileView, uFileViewNotebook, uFileSourceOperation,
-  uGlobs, uFileFunctions, uFormCommands, uFileSorting, uShellContextMenu, Menus, ufavoritetabs,ufile;
+  uGlobs, uFileFunctions, uFormCommands, uFileSorting, uShellContextMenu, Menus, ufavoritetabs,ufile
+  {$IFDEF MSWINDOWS}, uFolderContextMenu{$ENDIF};
 
 type
 
@@ -47,6 +48,10 @@ type
    FFolderContextMenu: TPopupMenu;
    FThisPCBackgroundMenu: TPopupMenu;
    FVirtualBookmarkItem: TMenuItem;
+   {$IFDEF MSWINDOWS}
+   FWindowsFolderMenu: TWindowsFolderMenu;
+   procedure ExecuteFolderContextCommand(Panel: TFileView; Files: TFiles; Command: TFolderMenuCommand);
+   {$ENDIF}
    procedure ShowFolderContextMenu(Panel: TFileView; X, Y: Integer);
    procedure AddContextBookmark(Sender: TObject);
 
@@ -822,6 +827,49 @@ begin
   FFolderContextMenu.PopUp(X, Y);
 end;
 
+{$IFDEF MSWINDOWS}
+type TContextViewAccess = class(TFileView);
+
+procedure TMainCommands.ExecuteFolderContextCommand(Panel: TFileView; Files: TFiles;
+  Command: TFolderMenuCommand);
+var I: Integer; Names: TStringList;
+begin
+  if Command = fmcBookmark then
+  begin
+    for I := 0 to Files.Count - 1 do
+      if Files[I].IsDirectory or Files[I].IsLinkToDirectory then
+        cm_AddToBookmarks(['path=' + Files[I].FullPath]);
+    Exit;
+  end;
+  // Shell menus run outside the GUI. Restore their captured target before an
+  // internal command, rather than operating on a subsequently selected row.
+  frmMain.SetActiveFrame(TFileViewPage(Panel.NotebookPage).Notebook.Side);
+  TFileViewPage(Panel.NotebookPage).MakeActive;
+  Panel.SetFocus;
+  Names := TStringList.Create;
+  Names.Sorted := True;
+  Names.Duplicates := dupIgnore;
+  TContextViewAccess(Panel).BeginUpdate;
+  try
+    for I := 0 to Files.Count - 1 do Names.Add(Files[I].Name);
+    Panel.SelectFile(Files[0].FullPath);
+    Panel.MarkFiles(False);
+    with TContextViewAccess(Panel) do
+      for I := 0 to DisplayFiles.Count - 1 do
+        if Names.IndexOf(DisplayFiles[I].FSFile.Name) >= 0 then
+          MarkFile(DisplayFiles[I], True);
+  finally
+    TContextViewAccess(Panel).EndUpdate;
+    Names.Free;
+  end;
+  case Command of
+    fmcNewTab: frmMain.actOpenDirInNewTab.Execute;
+    fmcOpen: frmMain.actOpen.Execute;
+    fmcRename: frmMain.actRenameOnly.Execute;
+  end;
+end;
+{$ENDIF}
+
 procedure TMainCommands.AddContextBookmark(Sender: TObject);
 begin
   // Capture the context target, independent of the selected row or active pane.
@@ -960,6 +1008,19 @@ begin
           for Index := 0 to aFiles.Count - 1 do
             if aFiles[Index].IsDirectory or aFiles[Index].IsLinkToDirectory then
             begin
+              Panel.SetFocus;
+              if UserWishForContextMenu = uwcmComplete then
+              begin
+                if not Assigned(FWindowsFolderMenu) then
+                begin
+                  FWindowsFolderMenu := TWindowsFolderMenu.Create(Self);
+                  FWindowsFolderMenu.OnExecute := @ExecuteFolderContextCommand;
+                  FWindowsFolderMenu.OnFallback := @ShowFolderContextMenu;
+                end;
+                if FWindowsFolderMenu.Show(Panel, aFiles, X, Y,
+                  frmMain.actOpenDirInNewTab.Caption,
+                  frmMain.actAddToBookmarks.Caption) then Exit;
+              end;
               ShowFolderContextMenu(Panel, X, Y);
               Exit;
             end;

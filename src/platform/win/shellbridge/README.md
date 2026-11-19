@@ -10,3 +10,30 @@ Fantaz launch/expiry lifecycle. No COM class registration is persisted.
 
 Build: powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-shell-bridge.ps1
 Test: tools/test-shell-reveal.ps1 (requires normal desktop COM access).
+
+Folder context menus use a separate `--folder-menu <request-file>` mode in
+FolderMenu.cpp. The GUI writes a bounded FZM1 request with screen coordinates,
+owner handle, theme/Shift flags, exact UTF-16 target paths and two captions.
+Windows supplies the menu, native application submenus and invocation. Only
+New Tab and Add to bookmarks are inserted, with transparent Fantaz icon bitmaps.
+Those commands, normal Open and inline Rename return a reserved exit code to
+the host; native application commands execute in this helper's STA.
+
+Shell extensions never load into Fantaz's GUI for this path. The host observes
+readiness without waiting and falls back after three seconds of construction.
+Once a native operation starts it can finish independently of Fantaz's window.
+Clipboard operations flush the data before the helper exits.
+
+The installed Baidu YunShellExt handler was observed deadlocking inside DllMain
+while creating a shell view. Windows' SHCreateDefaultContextMenu is therefore
+given private temporary copies of Directory/Folder/AllFilesystemObjects class
+keys with that handler omitted. SHCopyKey retains the native command/handler
+data without copying protected source ACLs. The helper deletes its private
+HKCU/Software/FantazFileExplorer/MenuHosts/<pid> keys on exit; the host also
+cleans them after failure/termination. Windows/global app associations and
+handler registrations are not edited. Other native handlers remain intact.
+
+Test: tools/test-folder-context-menu.ps1 checks the real native menu, application
+submenus, both icon bitmaps and request validation; a non-shipping stub exercises
+failure, timeout, cancellation, origin-tab closure, selection/focus changes,
+bookmarking and new-tab routing through the actual GUI command path.

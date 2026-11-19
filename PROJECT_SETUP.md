@@ -966,3 +966,39 @@ and last thumbnail sizes, an empty right gutter and no synchronous thumbnail
 decoding on resize, alongside box selection, Ctrl+wheel zoom, narrow panes,
 cache limits, style reload, cloning and tab persistence. The generated landscape
 fixture avoids opening personal media.
+
+### Windows folder menus with Fantaz additions
+
+Local folder right-click now uses the Windows shell menu with only **Open Folder
+in a New Tab** and **Add to bookmarks** inserted near the normal Open entry.
+Both additions carry the transparent Fantaz application icon. Native entries,
+including installed archive/application submenus, retain their shell objects,
+owner-draw/submenu message handling and invocation. Open and inline Rename are
+routed back to the originating Fantaz pane; other native commands execute in
+the shell host, and clipboard commands flush their data before it exits.
+
+`uFolderContextMenu.pas` captures the target list and monitors a short-lived
+`fantaz-shell.exe --folder-menu` process through a timer. It never blocks the
+GUI waiting for COM or a shell extension. Closed/navigated origin views cancel
+or invalidate pending commands; delayed commands retain their exact target
+despite focus/selection changes. Failure or a three-second construction timeout
+offers the existing Fantaz action menu. A native operation/dialog can finish
+independently after the popup has been dismissed.
+
+Native testing reproduced the earlier Baidu `YunShellExt` DllMain deadlock. The
+host uses Windows `SHCreateDefaultContextMenu` with temporary private copies of
+Directory/Folder/AllFilesystemObjects class keys, omitting that handler in those
+copies only. It uses `SHCopyKey` to copy command data without protected source
+ACLs. Native applications such as 7-Zip and Bandizip remain in the menu. These
+private HKCU/Software/FantazFileExplorer/MenuHosts/<pid> keys are cleaned by the
+helper on exit and by Fantaz after a failed/stalled helper. Global Windows class,
+handler and replacement registrations are untouched.
+
+Validation: `tools/test-folder-context-menu.ps1` checks the actual Windows menu,
+native archive submenus, two Fantaz entries and their transparent icon bitmaps,
+exact Unicode request parsing and malformed input. A non-shipping helper stub
+exercises cancellation, error, bounded stalls, continued GUI event processing,
+navigation/tab-close invalidation and delayed target retention. Tests execute
+real bookmark and new-tab commands after changing focus/selection and verify
+that they act on the original right-pane folder, honoring the existing preference
+for opening tabs in the foreground or background.

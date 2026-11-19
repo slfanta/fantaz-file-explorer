@@ -1,6 +1,7 @@
 // Fantaz File Explorer native reveal bridge. GPL-2.0-or-later.
 // The COM adapter in OpenInFolder.* carries its own MIT notice.
 #include "OpenInFolder.h"
+#include "FolderMenu.h"
 #include <shellapi.h>
 #include <vector>
 
@@ -58,6 +59,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return 1;
+    if (argc == 3 && std::wstring(argv[1]) == L"--folder-menu") {
+        std::wstring request = argv[2];
+        LocalFree(argv);
+        return ShowFolderMenu(instance, request.c_str());
+    }
     std::wstring application, folder, server, config, readyEvent;
     bool selfTest = false;
     for (int i = 1; i < argc; ++i) {
