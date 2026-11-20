@@ -118,6 +118,16 @@ its existing folder/file-selection protocol must stay compatible. Build it with
 `tools/build-shell-bridge.ps1`. Windows replacement/startup changes remain in
 their existing integration scripts and Options pages.
 
+Disk-image file menus use the existing native shell path and add `Mount` for
+ISO/IMG/VHD/VHDX only when Windows has the corresponding mount verb and the
+native menu lacks it. `shellbridge/DiskImage.cpp` invokes that verb with the
+explicit `Windows.IsoFile` or `Windows.VhdFile` class so archive-program defaults
+do not hide it. The GUI starts the existing helper without waiting. Windows
+owns mounting, drive assignment and any permission/error UI; shell lifetime
+references and a message pump retain the helper through asynchronous completion.
+No default associations are changed. `test-disk-image-mount.ps1` generates a
+benign ISO, verifies its assigned drive/text and dismounts only that fixture.
+
 ## Validation and shipping
 
 Use the existing full-app test runners under `tools/test-*.ps1` with isolated
@@ -127,6 +137,7 @@ than creating a second feature implementation just for tests. Relevant runners:
 - `test-sort-preview.ps1`: real sort menus, selection, pane geometry and dragging.
 - `test-window-move.ps1`: native window dragging, hidden-owner updates and saved bounds.
 - `test-folder-context-menu.ps1`: native menu/bitmaps and isolated helper lifecycle.
+- `test-disk-image-mount.ps1`: native Windows Mount and file-association preservation.
 - `test-media-collection.ps1`: fixed gaps, zoom, box selection and thumbnail cache.
 - `test-automatic-view.ps1`: templates, manual choices, navigation and stale work.
 - `test-thispc-performance.ps1`: source lifecycle, bookmarking and pane resizing.

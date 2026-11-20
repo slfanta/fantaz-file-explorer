@@ -16,6 +16,7 @@ $output = Join-Path $OutputDirectory 'fantaz-shell.exe'
     -municode -mwindows -static -static-libgcc -static-libstdc++ -s `
     (Join-Path $source 'main.cpp') (Join-Path $source 'OpenInFolder.cpp') `
     (Join-Path $source 'FolderMenu.cpp') `
+    (Join-Path $source 'DiskImage.cpp') `
     -o $output -lole32 -loleaut32 -lshell32 -lshlwapi -luuid -lgdi32 -luxtheme -ladvapi32
 if ($LASTEXITCODE -ne 0) { throw 'Native shell bridge compilation failed.' }
 Write-Output "Native shell bridge: $output"

@@ -75,6 +75,7 @@ type
   procedure PasteFromClipboard(Parent: HWND; const Path: String);
   function GetShellContextMenu(Handle: HWND; Files: TFiles; Background: boolean): IContextMenu;
   function CreateSortBySubMenu(Actions: TExtActionList): HMENU;
+  function AddDiskImageMountItem(Menu: HMENU; ShellMenu: IContextMenu; Files: TFiles): Boolean;
 
 implementation
 
@@ -83,10 +84,11 @@ uses
   uShellExecute, fMain, uDCUtils, uFormCommands, DCOSUtils, uOSUtils, uShowMsg,
   uFileSystemFileSource, DCConvertEncoding, LazUTF8, uOSForms, uGraphics,
   Forms, DCWindows, DCStrUtils, Clipbrd, uFileSystemWatcher, uShellFolder,
-  uOleDragDrop, uGdiPlus, uFileSorting;
+  uOleDragDrop, uGdiPlus, uFileSorting, Process, uGlobsPaths;
 
 const
   USER_CMD_ID = $1000;
+  DISK_IMAGE_MOUNT_ID = $F000;
 
 var
   OldWProc: WNDPROC = nil;
@@ -631,6 +633,55 @@ begin
   end;
 end;
 
+function AddDiskImageMountItem(Menu: HMENU; ShellMenu: IContextMenu; Files: TFiles): Boolean;
+var
+  I, CommandId: Integer;
+  Extension, ClassName: String;
+  Key: HKEY;
+  Verb: array[0..255] of AnsiChar;
+begin
+  Result := False;
+  if (Menu = 0) or not Assigned(Files) or (Files.Count = 0) or
+    not FileExists(gpExePath + 'fantaz-shell.exe') then Exit;
+  for I := 0 to Files.Count - 1 do
+  begin
+    if Files[I].IsDirectory or not Files[I].IsNameValid then Exit;
+    Extension := LowerCase(ExtractFileExt(Files[I].Name));
+    if (Extension = '.iso') or (Extension = '.img') then ClassName := 'Windows.IsoFile'
+    else if (Extension = '.vhd') or (Extension = '.vhdx') then ClassName := 'Windows.VhdFile'
+    else Exit;
+    if RegOpenKeyExW(HKEY_CLASSES_ROOT, PWideChar(UTF8Decode(ClassName + '\shell\mount')),
+      0, KEY_READ, Key) <> ERROR_SUCCESS then Exit;
+    RegCloseKey(Key);
+  end;
+  for I := 0 to GetMenuItemCount(Menu) - 1 do
+  begin
+    CommandId := GetMenuItemID(Menu, I);
+    if CommandId = DISK_IMAGE_MOUNT_ID then Exit;
+    if Assigned(ShellMenu) and (CommandId > 0) and (CommandId < USER_CMD_ID) then
+    begin
+      Verb[0] := #0;
+      if Succeeded(ShellMenu.GetCommandString(CommandId - 1, GCS_VERBA, nil, Verb, SizeOf(Verb))) and
+        SameText(StrPas(Verb), 'mount') then Exit;
+    end;
+  end;
+  InsertMenuItemEx(Menu, 0, PWideChar(UTF8Decode(rsMnuMount)), 0, DISK_IMAGE_MOUNT_ID, MFT_STRING);
+  Result := True;
+end;
+
+procedure MountDiskImages(Files: TFiles);
+var Helper: TProcess; I: Integer;
+begin
+  Helper := TProcess.Create(nil);
+  try
+    Helper.Executable := gpExePath + 'fantaz-shell.exe';
+    Helper.Parameters.Add('--mount-image');
+    for I := 0 to Files.Count - 1 do Helper.Parameters.Add(Files[I].FullPath);
+    // The existing native helper owns shell invocation; never wait in the GUI.
+    Helper.Execute;
+  finally Helper.Free; end;
+end;
+
 { TShellContextMenu.Create }
 constructor TShellContextMenu.Create(Parent: TWinControl; var Files: TFiles; Background: boolean; UserWishForContextMenu: TUserWishForContextMenu);
 var
@@ -673,6 +724,9 @@ begin
         FShellMenu1.QueryInterface(IID_IContextMenu2, ShellMenu2); // to handle submenus.
         FShellMenu1.QueryInterface(IID_IContextMenu3, ShellMenu3); // to handle submenus.
       end;
+
+      if not Background and (FUserWishForContextMenu = uwcmComplete) then
+        AddDiskImageMountItem(FShellMenu, FShellMenu1, Files);
 
       // Add the "Add to Stash"
       if (not Background) and Assigned(Files) and (FUserWishForContextMenu = uwcmComplete) then
@@ -831,7 +885,12 @@ begin
             DestroyMenu(hActionsSubMenu);
         end;
 
-      if (cmd > 0) and (cmd < USER_CMD_ID) then
+      if cmd = DISK_IMAGE_MOUNT_ID then
+      begin
+        MountDiskImages(FFiles);
+        bHandled := True;
+      end
+      else if (cmd > 0) and (cmd < USER_CMD_ID) then
       begin
         iCmd := longint(Cmd) - 1;
         if Succeeded(FShellMenu1.GetCommandString(iCmd, GCS_VERBA, nil, ZVerb, SizeOf(ZVerb))) then

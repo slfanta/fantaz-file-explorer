@@ -39,3 +39,18 @@ Test: tools/test-folder-context-menu.ps1 checks the real native menu, applicatio
 submenus, both icon bitmaps and request validation; a non-shipping stub exercises
 failure, timeout, cancellation, origin-tab closure, selection/focus changes,
 bookmarking and new-tab routing through the actual GUI command path.
+
+DiskImage.cpp supplies `--mount-image <path> [...]` using Windows' installed
+`mount` verb with an explicit Windows.IsoFile/Windows.VhdFile class and
+SEE_MASK_INVOKEIDLIST. This retains native mounting when an archive app owns
+ISO/IMG extensions. The helper establishes Windows shell thread/process
+references and pumps STA messages until the asynchronous handler releases them.
+The GUI never waits for mounting. Default associations, drive selection and
+permission/error handling remain with Windows. Supported extensions are ISO,
+IMG, VHD and VHDX; unrelated archive/sidecar files do not get Mount.
+
+Test: tools/test-disk-image-mount.ps1 -HelperDirectory <directory>. It generates
+a small ISO with IMAPI, mounts it through the shipping helper, checks the assigned
+drive and known text, verifies all four file associations stayed unchanged and
+dismounts only its fixture in finally. Menu eligibility/duplicates/mixed-selection
+checks are included in tools/test-sort-preview.ps1.

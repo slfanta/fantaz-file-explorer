@@ -145,6 +145,40 @@ begin
   WriteLn('Viewer, comparison, rename and Options divider resource checks passed.');
 end;
 
+procedure CheckDiskImageMount;
+var Files: TFiles; AFile: TFile; Menu: HMENU; Extension: String; I: Integer;
+const Extensions: array[0..3] of String = ('.iso', '.IMG', '.vhd', '.VHDX');
+begin
+  Files := TFiles.Create(frmMain.FrameLeft.CurrentPath);
+  try
+    for Extension in Extensions do
+    begin
+      Files.Clear;
+      AFile := frmMain.FrameLeft.FileSource.CreateFileObject(Files.Path);
+      AFile.Name := 'image with spaces' + Extension;
+      AFile.Attributes := 0;
+      Files.Add(AFile);
+      Menu := CreatePopupMenu;
+      try
+        AppendMenuW(Menu, MF_STRING, 1, 'Open');
+        Check(AddDiskImageMountItem(Menu, nil, Files), 'Mount is available despite an archive-program association');
+        Check((GetMenuItemID(Menu, 0) = $F000) and (GetMenuItemCount(Menu) = 2), 'Mount gets its reserved command ID beside native entries');
+        Check(not AddDiskImageMountItem(Menu, nil, Files) and (GetMenuItemCount(Menu) = 2), 'Mount is added only once');
+      finally DestroyMenu(Menu); end;
+    end;
+    AFile := frmMain.FrameLeft.FileSource.CreateFileObject(Files.Path);
+    AFile.Name := 'checksum.sha1'; AFile.Attributes := 0; Files.Add(AFile);
+    Menu := CreatePopupMenu;
+    try Check(not AddDiskImageMountItem(Menu, nil, Files), 'Mixed disk-image/checksum selections do not offer Mount');
+    finally DestroyMenu(Menu); end;
+    for I := 0 to Files.Count - 1 do Files[I].Attributes := faDirectory;
+    Menu := CreatePopupMenu;
+    try Check(not AddDiskImageMountItem(Menu, nil, Files), 'Directory selections do not offer image mounting');
+    finally DestroyMenu(Menu); end;
+  finally Files.Free; end;
+  WriteLn('Windows disk-image Mount menu checks passed.');
+end;
+
 procedure RunSortPreviewTest;
 var
   I, OldWidth: Integer;
@@ -339,6 +373,7 @@ begin
       MulDiv(Preview.Width, 96, Screen.PixelsPerInch), 'Dragged preview width persists in logical pixels');
   finally Saved.Free; end;
   CheckDialogDividers;
+  CheckDiskImageMount;
   WriteLn('Sort and preview divider checks passed.');
 end;
 

@@ -2,6 +2,7 @@
 // The COM adapter in OpenInFolder.* carries its own MIT notice.
 #include "OpenInFolder.h"
 #include "FolderMenu.h"
+#include "DiskImage.h"
 #include <shellapi.h>
 #include <vector>
 
@@ -59,6 +60,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return 1;
+    if (argc >= 3 && std::wstring(argv[1]) == L"--mount-image") {
+        const auto initialized = OleInitialize(nullptr);
+        bool mounted = SUCCEEDED(initialized);
+        if (mounted)
+            for (int i = 2; i < argc; ++i) mounted = MountDiskImage(argv[i]) && mounted;
+        LocalFree(argv);
+        if (SUCCEEDED(initialized)) OleUninitialize();
+        return mounted ? 0 : 1;
+    }
     if (argc == 3 && std::wstring(argv[1]) == L"--folder-menu") {
         std::wstring request = argv[2];
         LocalFree(argv);

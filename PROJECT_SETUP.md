@@ -1089,3 +1089,27 @@ revision in BACKUP-INFO.json. The original content is also preserved in checkpoi
 completed a full Windows x64 DarkWin build and opened the actual revised About
 dialog in an isolated app instance. The developer/company, copyright, license,
 credits and upstream footer were visually checked at the standard window size.
+
+### Windows Mount for disk images with archive-program associations
+
+The system's ISO/IMG defaults and UserChoice entries point to Bandizip, so its
+native file menu does not inherit Windows.IsoFile's Mount entry. Fantaz now adds
+the existing localized Mount command for ISO/IMG/VHD/VHDX when Windows registers
+the corresponding native verb. An existing native Mount item is retained without
+adding a duplicate; unsupported files, directories and mixed image/sidecar
+selections do not receive it.
+
+The file menu starts the existing native shell helper with the captured paths.
+`DiskImage.cpp` invokes Windows' mount verb with an explicit Windows.IsoFile or
+Windows.VhdFile class using SEE_MASK_INVOKEIDLIST. Shell thread/process references
+and an STA message loop retain the helper while Windows completes its asynchronous
+work. Fantaz's GUI stays responsive; Windows controls drive assignment, error
+messages and any permission prompt. No extension/default association changes.
+
+Validation: full Windows x64 DarkWin compilation and the existing sort/preview
+runner pass, including all four extensions, case-insensitive matching, duplicate
+prevention and exclusions for mixed selections/directories. The native test
+generates a small ISO with IMAPI, mounts it through the actual helper, verifies
+the assigned drive contains its expected TEST.TXT, checks associations remained
+unchanged and dismounts the fixture. It does not mount the user's ISO or exercise
+permission-dependent VHD/VHDX attachment.
