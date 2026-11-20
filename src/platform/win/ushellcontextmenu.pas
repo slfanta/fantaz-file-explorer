@@ -30,7 +30,7 @@ interface
 
 uses
   Classes, SysUtils, Controls, Menus, uFile, Windows, ComObj, ShlObj, ActiveX,
-  JwaShlGuid, uGlobs, uShlObjAdditional, uExts;
+  JwaShlGuid, uGlobs, uShlObjAdditional, uExts, uFileSource;
 
 const
   sCmdVerbOpen = 'open';
@@ -57,6 +57,7 @@ type
     FOnClose: TNotifyEvent;
     FParent: HWND;
     FFiles: TFiles;
+    FFileSource: IFileSource;
     FBackground: boolean;
     FShellMenu1: IContextMenu;
     FShellMenu: HMENU;
@@ -76,6 +77,7 @@ type
   function GetShellContextMenu(Handle: HWND; Files: TFiles; Background: boolean): IContextMenu;
   function CreateSortBySubMenu(Actions: TExtActionList): HMENU;
   function AddDiskImageMountItem(Menu: HMENU; ShellMenu: IContextMenu; Files: TFiles): Boolean;
+  function AddBookmarkMenuItem(Menu: TPopupMenu; Source: IFileSource; Files: TFiles): Boolean;
 
 implementation
 
@@ -84,7 +86,7 @@ uses
   uShellExecute, fMain, uDCUtils, uFormCommands, DCOSUtils, uOSUtils, uShowMsg,
   uFileSystemFileSource, DCConvertEncoding, LazUTF8, uOSForms, uGraphics,
   Forms, DCWindows, DCStrUtils, Clipbrd, uFileSystemWatcher, uShellFolder,
-  uOleDragDrop, uGdiPlus, uFileSorting, Process, uGlobsPaths;
+  uOleDragDrop, uGdiPlus, uFileSorting, Process, uGlobsPaths, uBookmarkTarget, uFolderBookmarks;
 
 const
   USER_CMD_ID = $1000;
@@ -682,6 +684,18 @@ begin
   finally Helper.Free; end;
 end;
 
+function AddBookmarkMenuItem(Menu: TPopupMenu; Source: IFileSource; Files: TFiles): Boolean;
+var I: Integer; Target: TBookmarkTarget; Item: TMenuItem;
+begin
+  Result := Assigned(Files) and (Files.Count > 0);
+  if not Result then Exit;
+  for I := 0 to Files.Count - 1 do
+    if not TryBookmarkTarget(Source, Files[I], Target) then Exit(False);
+  Item := TMenuItem.Create(Menu);
+  Item.Action := frmMain.actAddToBookmarks;
+  Menu.Items.Add(Item);
+end;
+
 { TShellContextMenu.Create }
 constructor TShellContextMenu.Create(Parent: TWinControl; var Files: TFiles; Background: boolean; UserWishForContextMenu: TUserWishForContextMenu);
 var
@@ -694,6 +708,7 @@ begin
   OldWProc := WNDPROC(SetWindowLongPtrW(FParent, GWL_WNDPROC, LONG_PTR(@MyWndProc)));
 {$POP}
   FFiles := Files;
+  FFileSource := frmMain.ActiveFrame.FileSource;
   FBackground := Background;
   FShellMenu := 0;
   FUserWishForContextMenu := UserWishForContextMenu;
@@ -735,14 +750,8 @@ begin
         MenuItem.Action:= frmMain.actAddToStash;
         PopupMenu.Items.Add(MenuItem);
       end;
-      if (not Background) and Assigned(Files) and (Files.Count > 0) and
-         (FUserWishForContextMenu = uwcmComplete) and
-         (Files[0].IsDirectory or Files[0].IsLinkToDirectory) and (Files[0].Name <> '..') then
-      begin
-        MenuItem := TMenuItem.Create(PopupMenu);
-        MenuItem.Action := frmMain.actAddToBookmarks;
-        PopupMenu.Items.Add(MenuItem);
-      end;
+      if not Background and (FUserWishForContextMenu = uwcmComplete) then
+        AddBookmarkMenuItem(PopupMenu, FFileSource, Files);
     except
       on e: EOleError do
         raise EContextMenuException.Create(e.Message);
@@ -873,7 +882,10 @@ begin
                 else begin
                   sVerb:= 'cm_' + Copy(MenuItem.Action.Name, 4, MaxInt);
                   iCmd:= InnerExtActionList.Add(TExtActionCommand.Create(MenuItem.Caption, sVerb, '', ''));
-                  InsertMenuItemEx(FShellMenu, 0, PWideChar(CeUtf8ToUtf16(MenuItem.Caption)), I + J, iCmd + USER_CMD_ID, MFT_STRING);
+                  if SameText(sVerb, 'cm_AddToBookmarks') then
+                    InsertMenuItemEx(FShellMenu, 0, PWideChar(CeUtf8ToUtf16(MenuItem.Caption)), I + J, iCmd + USER_CMD_ID, MFT_STRING, ContextMenuDCIcon)
+                  else
+                    InsertMenuItemEx(FShellMenu, 0, PWideChar(CeUtf8ToUtf16(MenuItem.Caption)), I + J, iCmd + USER_CMD_ID, MFT_STRING);
                 end;
               end;
             end;
@@ -1016,7 +1028,12 @@ begin
         if (cmd - USER_CMD_ID) < InnerExtActionList.Count then
           UserSelectedCommand := InnerExtActionList.ExtActionCommand[cmd - USER_CMD_ID].CloneExtAction;
 
-        if FBackground then
+        if not FBackground and SameText(UserSelectedCommand.CommandName, 'cm_AddToBookmarks') then
+        begin
+          frmMain.Commands.AddFilesToBookmarks(FFileSource, FFiles);
+          bHandled := True;
+        end
+        else if FBackground then
         begin
           if SameText(UserSelectedCommand.CommandName, 'cm_PasteFromClipboard') then
             TShellThread.Create(FParent, FShellMenu1, sCmdVerbPaste).Start

@@ -8,7 +8,7 @@ implementation
 
 uses Classes, SysUtils, Windows, Forms, Controls, Process, fMain,
   uFolderContextMenu, uFile, uFileView, uFileViewNotebook, uFileSourceUtil,
-  uGlobsPaths, uMainCommands, uFilePanelSelect, uBookmarksPane, uFolderBookmarks;
+  uGlobsPaths, uMainCommands, uFilePanelSelect, uBookmarksPane, uFolderBookmarks, uBookmarkItemTest;
 
 type
   TObserver = class
@@ -156,6 +156,7 @@ begin
       (frmMain.RightTabs.Page[frmMain.RightTabs.PageCount - 1].FileView.CurrentPath = First),
       'New-tab command opens the captured folder in its originating file pane');
   finally frmMain.actOpenDirInNewTab.Caption := Caption; end;
+  RunBookmarkItemTest;
   WriteLn('Folder context host lifecycle checks passed.');
 end;
 end.

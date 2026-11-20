@@ -159,6 +159,64 @@ begin
   finally Store.Free; end;
 end;
 
+procedure CheckItemKinds(const Root: String);
+var Store, Reloaded, Imported: TFolderBookmarks; Target: TBookmarkTarget;
+  Text: TStringList; FileName, ExportFile, MarkerFile: String; I: Integer;
+  Raised: Boolean;
+begin
+  FileName := Root + '/item-kinds.json';
+  ExportFile := Root + '/item-kinds.fbm';
+  MarkerFile := Root + '/bookmark file ' + #$E6#$B8#$AC#$E8#$A9#$A6 + '.txt';
+  Text := TStringList.Create;
+  Store := TFolderBookmarks.Create(FileName);
+  Reloaded := TFolderBookmarks.Create(FileName);
+  Imported := TFolderBookmarks.Create(Root + '/items-imported.json');
+  try
+    Text.Text := 'Original file contents'; Text.SaveToFile(MarkerFile);
+    Target := Default(TBookmarkTarget);
+    Target.Kind := bkFile; Target.Path := MarkerFile;
+    Check(Store.AddTarget(Target), 'Add an existing file');
+    Check((Store[0] = ExpandFileNameUTF8(MarkerFile)) and (Store.Kinds[0] = bkFile), 'File path has no folder delimiter');
+    Check(not Store.AddTarget(Target), 'File duplicate is rejected');
+    Target.Kind := bkDrive; Target.Path := 'Z:\'; Target.Name := 'Disconnected drive (Z:)';
+    Check(Store.AddTarget(Target), 'Drive bookmarking does not require attached media');
+    Target.Kind := bkShellFolder; Target.Path := '\\\This PC\Test phone\'; Target.Name := 'Test phone';
+    Check(Store.AddTarget(Target), 'Capture a virtual shell device without binding it');
+    Target.Kind := bkShellFile; Target.Path := '\\\This PC\Test phone\Storage\photo.jpg'; Target.Name := 'Phone photo';
+    Check(Store.AddTarget(Target), 'Capture a shell file without opening it');
+    Store.Add(BookmarkThisPCPath);
+    Check(Store.IndexOfPath(MarkerFile) = 0, 'This PC entry cannot match an unrelated file');
+    Store.Rename(0, 'My file hint');
+    Store.Move(0, Store.Count);
+    Check((Store.Kinds[Store.Count - 1] = bkFile) and (Store.DisplayNames[Store.Count - 1] = 'My file hint'), 'Type/label/path move together');
+    Store.SavePreferences(False, 230);
+    Reloaded.Load;
+    Check(Reloaded.Count = 0, 'Typed pending bookmarks are excluded from preference saves');
+    Store.Save;
+    Reloaded.Load;
+    Check((Reloaded.Count = 5) and not Reloaded.Modified, 'All kinds survive explicit Save/restart');
+    for I := 0 to Store.Count - 1 do
+      Check((Store[I] = Reloaded[I]) and (Store.Kinds[I] = Reloaded.Kinds[I]) and
+        (Store.DisplayNames[I] = Reloaded.DisplayNames[I]), 'Types, names and paths round-trip together');
+    Store.ExportToFile(ExportFile);
+    Check(Imported.ImportFromFile(ExportFile) = 5, 'Import all item kinds');
+    Check(Imported.ImportFromFile(ExportFile) = 0, 'Import skips typed duplicates');
+    Check(DeleteFileUTF8(MarkerFile), 'Remove only the generated file fixture');
+    Reloaded.Load;
+    Check((Reloaded.Count = 5) and (Reloaded.Kinds[4] = bkFile), 'Unavailable file bookmarks survive startup');
+    Store.Remove(0);
+    Check((Store.Kinds[0] = bkShellFolder) and Store.Modified, 'Remove preserves remaining type order');
+    Store.Load;
+    Check((Store.Kinds[0] = bkDrive) and not Store.Modified, 'Refresh discards unsaved typed removal');
+    Text.LoadFromFile(ExportFile);
+    Text.Text := StringReplace(Text.Text, 'shell-folder', 'unknown-device', [rfReplaceAll]);
+    Text.SaveToFile(ExportFile + '.invalid');
+    Raised := False;
+    try Imported.ImportFromFile(ExportFile + '.invalid'); except on E: Exception do Raised := True; end;
+    Check(Raised and (Imported.Count = 5), 'Invalid typed import preserves the full displayed list');
+  finally Imported.Free; Reloaded.Free; Store.Free; Text.Free; end;
+end;
+
 var
   Store, Reloaded, Imported: TFolderBookmarks;
   Root, A, B, C, FileName, Saved, Corrupt, ExportFile, ImportFile, BeforeImport: String;
@@ -337,5 +395,6 @@ begin
   end;
   CheckBookmarkLabels(Root);
   CheckExplicitSave(Root);
+  CheckItemKinds(Root);
   WriteLn('Bookmark persistence, path matching, export/import, merge order, Unicode, duplicate prevention, invalid-import preservation, insertion-order moves, missing-path and corruption checks passed.');
 end.

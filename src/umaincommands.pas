@@ -28,7 +28,7 @@ interface
 
 uses
   Classes, SysUtils, ActnList, uFileView, uFileViewNotebook, uFileSourceOperation,
-  uGlobs, uFileFunctions, uFormCommands, uFileSorting, uShellContextMenu, Menus, ufavoritetabs,ufile
+  uGlobs, uFileFunctions, uFormCommands, uFileSorting, uShellContextMenu, Menus, ufavoritetabs,ufile, uFolderBookmarks, uFileSource
   {$IFDEF MSWINDOWS}, uFolderContextMenu{$ENDIF};
 
 type
@@ -48,6 +48,7 @@ type
    FFolderContextMenu: TPopupMenu;
    FThisPCBackgroundMenu: TPopupMenu;
    FVirtualBookmarkItem: TMenuItem;
+   FContextBookmarkTargets: array of TBookmarkTarget;
    {$IFDEF MSWINDOWS}
    FWindowsFolderMenu: TWindowsFolderMenu;
    procedure ExecuteFolderContextCommand(Panel: TFileView; Files: TFiles; Command: TFolderMenuCommand);
@@ -90,6 +91,7 @@ type
    procedure DoTabMenuClick(Sender: TObject);
    procedure DoContextMenu(Panel: TFileView; X, Y: Integer; Background: Boolean; UserWishForContextMenu:TUserWishForContextMenu = uwcmComplete);
    function PrepareVirtualContextMenu(Panel: TFileView; Background: Boolean): TPopupMenu;
+   procedure AddFilesToBookmarks(Source: IFileSource; Files: TFiles);
    procedure DoTransferPath(SourceFrame: TFileView; TargetNotebook: TFileViewNotebook); overload;
    procedure DoTransferPath(SourcePage: TFileViewPage; TargetPage: TFileViewPage; FromActivePanel: Boolean);
    procedure DoSortByFunctions(View: TFileView; FileFunctions: TFileFunctions);
@@ -424,7 +426,7 @@ uses fOptionsPluginsBase, fOptionsPluginsDSX, fOptionsPluginsWCX,
      uOperationsManager, uFileSourceOperationTypes, uWfxPluginFileSource,
      uFileSystemDeleteOperation, uFileSourceExecuteOperation, uSearchResultFileSource,
      uFileSourceOperationMessageBoxesUI, uFileSourceCalcChecksumOperation,
-     uFileSourceCalcStatisticsOperation, uFileSource, uFileSourceProperty,
+     uFileSourceCalcStatisticsOperation, uFileSourceProperty,
      uVfsFileSource, uFileSourceUtil, uArchiveFileSourceUtil, uThumbFileView, uMediaCollectionView,
      uTempFileSystemFileSource, uFileProperty, uFileSourceSetFilePropertyOperation,
      uTrash, uFileSystemCopyOperation, fOptionsFileAssoc, fDeleteDlg,
@@ -433,7 +435,7 @@ uses fOptionsPluginsBase, fOptionsPluginsDSX, fOptionsPluginsWCX,
      uHotDir, DCXmlConfig, dmCommonData, fOptionsFrame, foptionsDirectoryHotlist,
      fMainCommandsDlg, uConnectionManager, fOptionsFavoriteTabs, fTreeViewMenu,
      uArchiveFileSource, fOptionsHotKeys, fBenchmark, uAdministrator, uWcxArchiveFileSource,
-     uColumnsFileView, uTypes, uThisPCPath,
+     uColumnsFileView, uTypes, uThisPCPath, uBookmarkTarget,
      uStashFileSource, uStashFilesBackend,
      LCLVersion
      {$IFDEF DARWIN}
@@ -836,9 +838,7 @@ var I: Integer; Names: TStringList;
 begin
   if Command = fmcBookmark then
   begin
-    for I := 0 to Files.Count - 1 do
-      if Files[I].IsDirectory or Files[I].IsLinkToDirectory then
-        cm_AddToBookmarks(['path=' + Files[I].FullPath]);
+    AddFilesToBookmarks(Panel.FileSource, Files);
     Exit;
   end;
   // Shell menus run outside the GUI. Restore their captured target before an
@@ -871,21 +871,23 @@ end;
 {$ENDIF}
 
 procedure TMainCommands.AddContextBookmark(Sender: TObject);
+var Target: TBookmarkTarget;
 begin
   // Capture the context target, independent of the selected row or active pane.
-  cm_AddToBookmarks(['path=' + TMenuItem(Sender).Hint]);
+  if Sender = FVirtualBookmarkItem then
+    for Target in FContextBookmarkTargets do frmMain.AddBookmarkTarget(Target)
+  else cm_AddToBookmarks(['path=' + TMenuItem(Sender).Hint]);
 end;
 
 function TMainCommands.PrepareVirtualContextMenu(Panel: TFileView; Background: Boolean): TPopupMenu;
 var
   Item: TMenuItem;
-  AFile: TFile;
   Files: TFiles;
-  VfsModule: TVfsModule;
-  BookmarkPath: String;
+  I: Integer;
   OperationsTypes: TFileSourceOperationTypes;
 begin
   Result := nil;
+  SetLength(FContextBookmarkTargets, 0);
   if Assigned(FVirtualBookmarkItem) then FVirtualBookmarkItem.Visible := False;
   if Background then
   begin
@@ -906,28 +908,19 @@ begin
   end;
 
   Result := frmMain.pmContextMenu;
-  if fspContextMenu in Panel.FileSource.Properties then
-  begin
-    Files := Panel.CloneSelectedOrActiveFiles;
-    try
+  Files := Panel.CloneSelectedOrActiveFiles;
+  try
+    if fspContextMenu in Panel.FileSource.Properties then
       Panel.FileSource.QueryContextMenu(Files, Result);
-    finally Files.Free; end;
-  end;
-  BookmarkPath := '';
-  if Panel.FileSource.IsClass(TVfsFileSource) then
-  begin
-    AFile := Panel.CloneActiveFile;
-    try
-      if Assigned(AFile) and AFile.IsNameValid then
+    SetLength(FContextBookmarkTargets, Files.Count);
+    for I := 0 to Files.Count - 1 do
+      if not TryBookmarkTarget(Panel.FileSource, Files[I], FContextBookmarkTargets[I]) then
       begin
-        // Resolve the registered VFS entry, not its icon link or display label.
-        VfsModule := gVfsModuleList.VfsModule[AFile.Name];
-        if Assigned(VfsModule) and IsThisPCPath(VfsModule.Address) then
-          BookmarkPath := ThisPCPath;
+        SetLength(FContextBookmarkTargets, 0);
+        Break;
       end;
-    finally AFile.Free; end;
-  end;
-  if (BookmarkPath <> '') and (Result = frmMain.pmContextMenu) then
+  finally Files.Free; end;
+  if (Length(FContextBookmarkTargets) > 0) and (Result = frmMain.pmContextMenu) then
   begin
     if not Assigned(FVirtualBookmarkItem) then
     begin
@@ -936,7 +929,7 @@ begin
       FVirtualBookmarkItem.OnClick := @AddContextBookmark;
       Result.Items.Insert(2, FVirtualBookmarkItem);
     end;
-    FVirtualBookmarkItem.Hint := BookmarkPath;
+    FVirtualBookmarkItem.Hint := FContextBookmarkTargets[0].Path;
     FVirtualBookmarkItem.Visible := True;
   end;
   OperationsTypes := Panel.FileSource.GetOperationsTypes;
@@ -1025,6 +1018,8 @@ begin
               Exit;
             end;
         {$ENDIF}
+        SetActiveFrame(TFileViewPage(Panel.NotebookPage).Notebook.Side);
+        Panel.SetFocus;
         ShowContextMenu(frmMain, aFiles, X, Y, Background, nil, UserWishForContextMenu);
       except
         on e: EContextMenuException do
@@ -2517,28 +2512,33 @@ end;
 procedure TMainCommands.cm_AddToBookmarks(const Params: array of string);
 var
   Files: TFiles;
-  I: Integer;
   Path: String;
+  Target: TBookmarkTarget;
 begin
   if GetParamValue(Params, 'path', Path) then
   begin
     frmMain.AddFolderBookmark(Path);
     Exit;
   end;
-  if not (fspDirectAccess in frmMain.ActiveFrame.FileSource.Properties) and
-     (frmMain.ActiveFrame.FileSource.FileSystem <> ThisPCViewFileSystem) then Exit;
   Files := frmMain.ActiveFrame.CloneSelectedOrActiveFiles;
   try
     if Files.Count = 0 then
-      frmMain.AddFolderBookmark(frmMain.ActiveFrame.CurrentPath)
+    begin
+      if TryBookmarkLocation(frmMain.ActiveFrame.FileSource, frmMain.ActiveFrame.CurrentPath, Target) then
+        frmMain.AddBookmarkTarget(Target);
+    end
     else
-      for I := 0 to Files.Count - 1 do
-        if Files[I].IsDirectory or Files[I].IsLinkToDirectory then
-          if Files[I].Name <> '..' then
-            frmMain.AddFolderBookmark(frmMain.ActiveFrame.FileSource.GetRealPath(Files[I].FullPath));
+      AddFilesToBookmarks(frmMain.ActiveFrame.FileSource, Files);
   finally
     Files.Free;
   end;
+end;
+
+procedure TMainCommands.AddFilesToBookmarks(Source: IFileSource; Files: TFiles);
+var I: Integer; Target: TBookmarkTarget;
+begin
+  for I := 0 to Files.Count - 1 do
+    if TryBookmarkTarget(Source, Files[I], Target) then frmMain.AddBookmarkTarget(Target);
 end;
 
 procedure TMainCommands.cm_ToggleBookmarksPane(const Params: array of string);

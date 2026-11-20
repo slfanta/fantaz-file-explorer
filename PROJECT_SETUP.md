@@ -1113,3 +1113,32 @@ generates a small ISO with IMAPI, mounts it through the actual helper, verifies
 the assigned drive contains its expected TEST.TXT, checks associations remained
 unchanged and dismounts the fixture. It does not mount the user's ISO or exercise
 permission-dependent VHD/VHDX attachment.
+
+### Bookmarks for files, drives and native shell devices
+
+The existing bookmark model now stores explicit file, folder, drive, shell
+folder/file and This PC kinds. Add to bookmarks is available on filesystem file
+menus and on drive/device items in both the source-owned This PC view and the
+native Windows `\\\This PC\` source. Target resolution uses the listing's existing
+metadata and captures the original selection, independent of later pane/focus
+changes. A file bookmark opens its parent in the fixed left pane and selects
+that file without running it; folder, drive and device bookmarks navigate there.
+The pane caches one icon per kind instead of asking Windows/devices per row.
+
+Renaming, reordering, removal, current-item highlighting and explicit Save work
+for every kind. Pending edits remain excluded from preference writes and startup
+until Save is used. Import/export retains `.fbm` and includes kinds in version 2;
+existing version 1 folder lists are accepted and drive roots upgraded in memory.
+Older builds cannot read version 2 lists; the deployment updater backs up the
+existing executable and settings before replacement. Missing files/disconnected
+devices remain in saved/imported lists without storage probes during loading.
+
+Validation: the bookmark model regression passes typed rename/reorder/remove,
+Save/restart, preference-only writes, import/export, unavailable paths, legacy
+lists and invalid-import preservation. The full application folder-context runner
+passes native file menu eligibility, captured Unicode file targets, parent/file
+selection in the fixed left pane, drive menus and deduplication across both This
+PC sources, device metadata capture, activation callbacks and explicit-save
+round trips. Device fixtures use synthetic shell metadata; browsing a physical
+phone/device was not exercised. The existing This PC performance regression also
+passes source lifecycle, bookmarking, menu sizing and 80-tab deferred resizing.

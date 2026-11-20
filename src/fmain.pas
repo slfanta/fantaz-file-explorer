@@ -61,7 +61,7 @@ uses
   , uDarwinApplication
   , uDarwinFileView
   {$ENDIF}
-  , Types, LMessages, uBookmarksPane, uMediaPreviewPane, uAutomaticViewMode, uPaneSplitter;
+  , Types, LMessages, uBookmarksPane, uMediaPreviewPane, uAutomaticViewMode, uPaneSplitter, uFolderBookmarks;
 
 type
 
@@ -764,7 +764,7 @@ type
     procedure FitSidePanes;
     procedure SidePaneCanResize(Sender: TObject; var NewSize: Integer; var Accept: Boolean);
     procedure SidePaneMoved(Sender: TObject);
-    procedure OpenBookmarkFolder(const Path: String);
+    procedure OpenBookmarkTarget(const Target: TBookmarkTarget);
     procedure UpdateBookmarkFolder;
     procedure PresentExternalWindow;
   private
@@ -994,6 +994,7 @@ type
     property SelectedPanel: TFilePanelSelect read PanelSelected write SetPanelSelected;
     property LeftTabs: TFileViewNotebook read nbLeft;
     procedure AddFolderBookmark(const Path: String);
+    procedure AddBookmarkTarget(const Target: TBookmarkTarget);
     procedure ToggleBookmarksPane;
     property RightTabs: TFileViewNotebook read nbRight;
     property MainSplitterPos: Double read FMainSplitterPos write SetMainSplitterPos;
@@ -1023,7 +1024,7 @@ uses
   Laz2_XMLRead, DCOSUtils, DCStrUtils, fOptions, fOptionsFrame, fOptionsToolbar, uClassesEx,
   uHotDir, uFileSorting, DCBasicTypes, foptionsDirectoryHotlist, uConnectionManager,
   fOptionsToolbarBase, fOptionsToolbarMiddle, fEditor, uColumns, StrUtils, uSysFolders,
-  uColumnsFileView, dmHigh, uFileSourceOperationMisc, uPaneLayout, uFolderBookmarks, uThisPCPath
+  uColumnsFileView, dmHigh, uFileSourceOperationMisc, uPaneLayout, uThisPCPath, uBookmarkTarget
 {$IFDEF MSWINDOWS}
   , uShellFileSource, uNetworkThread, uMyWindows
 {$ENDIF}
@@ -1310,7 +1311,7 @@ begin
   FBookmarksPane.Left := -FBookmarksPane.Width;
   FBookmarksPane.Parent := Self;
   FBookmarksPane.MatchHeaderHeight(mnuMain.Height);
-  FBookmarksPane.OnOpenFolder := @OpenBookmarkFolder;
+  FBookmarksPane.OnOpenTarget := @OpenBookmarkTarget;
   UpdateBookmarkFolder;
   FBookmarksSplitter := TPaneSplitter.Create(Self);
   FBookmarksSplitter.Parent := Self;
@@ -5133,18 +5134,25 @@ begin
 end;
 
 procedure TfrmMain.UpdateBookmarkFolder;
+var Target: TBookmarkTarget; AFile: TFile; ActivePath: String;
 begin
   if not Assigned(FBookmarksPane) then Exit;
-  if Assigned(FrameLeft) and Assigned(FrameLeft.FileSource) and
-     (FrameLeft.FileSource.IsClass(TFileSystemFileSource) or
-      (FrameLeft.FileSource.FileSystem = ThisPCViewFileSystem)) then
-    FBookmarksPane.SetCurrentFolder(FrameLeft.CurrentPath)
+  if Assigned(FrameLeft) and TryBookmarkLocation(FrameLeft.FileSource, FrameLeft.CurrentPath, Target) then
+  begin
+    ActivePath := '';
+    AFile := FrameLeft.CloneActiveFile;
+    try
+      if Assigned(AFile) and AFile.IsNameValid and not AFile.IsDirectory then ActivePath := AFile.FullPath;
+    finally AFile.Free; end;
+    FBookmarksPane.SetCurrentFolder(Target.Path, ActivePath);
+  end
   else
     FBookmarksPane.SetCurrentFolder('');
 end;
 
 procedure TfrmMain.FileViewPreviewChanged(FileView: TFileView; const AFile: TFile);
 begin
+  if FileView = FrameLeft then UpdateBookmarkFolder;
   if HiddenToTray or not Visible or not Assigned(FMediaPreview) or
      not FMediaPreview.Visible or (FileView <> ActiveFrame) then Exit;
   if Assigned(AFile) and AFile.IsNameValid and not AFile.IsDirectory and
@@ -5298,12 +5306,28 @@ begin
   SavePanePreferences;
 end;
 
-procedure TfrmMain.OpenBookmarkFolder(const Path: String);
+procedure TfrmMain.OpenBookmarkTarget(const Target: TBookmarkTarget);
+var Path: String;
 begin
+  Path := Target.Path;
+  if BookmarkIsFile(Target.Kind) then Path := ExtractFilePath(Path);
   if ChooseFileSource(FrameLeft, Path) then
   begin
+    if BookmarkIsFile(Target.Kind) then FrameLeft.SelectFile(Target.Path);
     SetActiveFrame(fpLeft);
     FrameLeft.SetFocus;
+  end;
+end;
+
+procedure TfrmMain.AddBookmarkTarget(const Target: TBookmarkTarget);
+begin
+  if not Assigned(FBookmarksPane) then Exit;
+  try
+    FBookmarksPane.AddTarget(Target);
+    if not FBookmarksPane.Visible then ToggleBookmarksPane;
+    UpdateBookmarkFolder;
+  except
+    on E: Exception do MessageDlg('Bookmarks', E.Message, mtError, [mbOK], 0);
   end;
 end;
 

@@ -8,7 +8,7 @@ uses Classes, SysUtils, Controls, ExtCtrls, StdCtrls, Graphics, Menus,
   KASToolBar, KASToolItems, uFolderBookmarks;
 
 type
-  TBookmarkFolderEvent = procedure(const Path: String) of object;
+  TBookmarkTargetEvent = procedure(const Target: TBookmarkTarget) of object;
 
   TBookmarksPane = class(TPanel)
   private
@@ -23,13 +23,13 @@ type
     FHeader: TPanel;
     FHeaderIcon: TPaintBox;
     FTitle: TLabel;
-    FCurrentPath: String;
+    FCurrentPath, FCurrentFile: String;
     FCurrentIndex, FHoverIndex: Integer;
     FContextIndex, FDragIndex, FInsertionIndex: Integer;
     FMouseStart: TPoint;
     FDragged: Boolean;
-    FFolderIcon: TBitmap;
-    FOnOpenFolder: TBookmarkFolderEvent;
+    FFolderIcon, FFileIcon, FDriveIcon, FDeviceIcon: TBitmap;
+    FOnOpenTarget: TBookmarkTargetEvent;
     procedure RefreshItems;
     procedure DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure DrawBookmarkIcon(Sender: TObject);
@@ -56,13 +56,15 @@ type
     constructor Create(AOwner: TComponent; const FileName: String); reintroduce;
     destructor Destroy; override;
     procedure AddFolder(const Path: String);
+    procedure AddTarget(const Target: TBookmarkTarget);
+    procedure ActivateBookmark(Index: Integer);
     procedure TogglePane;
     procedure SavePreferences;
     procedure SaveBookmarks(Sender: TObject);
-    procedure SetCurrentFolder(const Path: String);
+    procedure SetCurrentFolder(const Path: String; const ActiveFile: String = '');
     procedure ApplyToolbarStyle;
     procedure MatchHeaderHeight(AHeight: Integer);
-    property OnOpenFolder: TBookmarkFolderEvent read FOnOpenFolder write FOnOpenFolder;
+    property OnOpenTarget: TBookmarkTargetEvent read FOnOpenTarget write FOnOpenTarget;
   end;
 
 implementation
@@ -185,7 +187,7 @@ begin
   FEmpty.Align := alTop;
   FEmpty.WordWrap := True;
   FEmpty.BorderSpacing.Around := MulDiv(6, Screen.PixelsPerInch, 96);
-  FEmpty.Caption := 'Right-click a folder and choose Add to bookmarks.';
+  FEmpty.Caption := 'Right-click a file, folder, drive or device and choose Add to bookmarks.';
   FEmpty.Font.Assign(Font);
   if FStore.LoadError <> '' then FEmpty.Caption := 'Bookmarks could not be loaded. The saved list has been preserved.';
 
@@ -218,12 +220,18 @@ begin
   FOperations.PopupMenu := FBackgroundPopup;
   FEmpty.PopupMenu := FBackgroundPopup;
   FFolderIcon := PixMapManager.GetFolderIcon(MulDiv(16, Screen.PixelsPerInch, 96), Color);
+  FFileIcon := PixMapManager.GetThemeIcon('text-x-generic', MulDiv(16, Screen.PixelsPerInch, 96), False);
+  FDriveIcon := PixMapManager.GetDefaultDriveIcon(MulDiv(16, Screen.PixelsPerInch, 96), Color);
+  FDeviceIcon := PixMapManager.GetThemeIcon('computer', MulDiv(16, Screen.PixelsPerInch, 96), False);
   RefreshItems;
 end;
 
 destructor TBookmarksPane.Destroy;
 begin
   FFolderIcon.Free;
+  FFileIcon.Free;
+  FDriveIcon.Free;
+  FDeviceIcon.Free;
   FStore.Free;
   inherited Destroy;
 end;
@@ -243,7 +251,8 @@ begin
     FList.Items.EndUpdate;
   end;
   FList.ItemIndex := -1;
-  FCurrentIndex := FStore.IndexOfPath(FCurrentPath);
+  FCurrentIndex := FStore.IndexOfPath(FCurrentFile);
+  if FCurrentIndex < 0 then FCurrentIndex := FStore.IndexOfPath(FCurrentPath);
   FHoverIndex := -1;
   FExportButton.Enabled := FStore.LoadError = '';
   FSaveButton.Enabled := (FStore.LoadError = '') and FStore.Modified;
@@ -267,6 +276,7 @@ procedure TBookmarksPane.DrawItem(Control: TWinControl; Index: Integer; ARect: T
 var
   TextRect: TRect;
   IconSize, Padding: Integer;
+  ItemIcon: TBitmap;
 begin
   FList.Canvas.Brush.Color := Color;
   FList.Canvas.Font.Assign(Font);
@@ -287,9 +297,15 @@ begin
   FList.Canvas.FillRect(ARect);
   IconSize := MulDiv(16, Screen.PixelsPerInch, 96);
   Padding := MulDiv(4, Screen.PixelsPerInch, 96);
-  if Assigned(FFolderIcon) then
+  ItemIcon := FFolderIcon;
+  case FStore.Kinds[Index] of
+    bkFile, bkShellFile: ItemIcon := FFileIcon;
+    bkDrive: ItemIcon := FDriveIcon;
+    bkThisPC, bkShellFolder: ItemIcon := FDeviceIcon;
+  end;
+  if Assigned(ItemIcon) then
     FList.Canvas.StretchDraw(Rect(ARect.Left + Padding, ARect.Top + (ARect.Height - IconSize) div 2,
-      ARect.Left + Padding + IconSize, ARect.Top + (ARect.Height - IconSize) div 2 + IconSize), FFolderIcon);
+      ARect.Left + Padding + IconSize, ARect.Top + (ARect.Height - IconSize) div 2 + IconSize), ItemIcon);
   TextRect := Rect(ARect.Left + IconSize + Padding * 2, ARect.Top, ARect.Right - Padding, ARect.Bottom);
   DrawText(FList.Canvas.Handle, PChar(FList.Items[Index]), -1, TextRect, DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX);
   if (FInsertionIndex = Index) or ((FInsertionIndex = FStore.Count) and (Index = FStore.Count - 1)) then
@@ -363,12 +379,14 @@ begin
   end;
 end;
 
-procedure TBookmarksPane.SetCurrentFolder(const Path: String);
+procedure TBookmarksPane.SetCurrentFolder(const Path: String; const ActiveFile: String);
 var
   Index: Integer;
 begin
   FCurrentPath := Path;
-  Index := FStore.IndexOfPath(Path);
+  FCurrentFile := ActiveFile;
+  Index := FStore.IndexOfPath(ActiveFile);
+  if Index < 0 then Index := FStore.IndexOfPath(Path);
   if Index = FCurrentIndex then Exit;
   FCurrentIndex := Index;
   FList.Invalidate;
@@ -536,13 +554,23 @@ end;
 
 procedure TBookmarksPane.OpenFolder(Index: Integer);
 begin
+  ActivateBookmark(Index);
+end;
+
+procedure TBookmarksPane.ActivateBookmark(Index: Integer);
+var Target: TBookmarkTarget;
+begin
   if (Index < 0) or (Index >= FStore.Count) then Exit;
-  if (FStore[Index] <> BookmarkThisPCPath) and not DirectoryExistsUTF8(FStore[Index]) then
+  Target.Path := FStore[Index];
+  Target.Name := FStore.DisplayNames[Index];
+  Target.Kind := FStore.Kinds[Index];
+  if ((Target.Kind = bkFolder) and not DirectoryExistsUTF8(Target.Path)) or
+     ((Target.Kind = bkFile) and not FileExistsUTF8(Target.Path)) then
   begin
-    MessageDlg('Folder unavailable', 'This bookmarked folder is currently unavailable:' + LineEnding + FStore[Index], mtInformation, [mbOK], 0);
+    MessageDlg('Bookmark unavailable', 'This bookmarked item is currently unavailable:' + LineEnding + Target.Path, mtInformation, [mbOK], 0);
     Exit;
   end;
-  if Assigned(FOnOpenFolder) then FOnOpenFolder(FStore[Index]);
+  if Assigned(FOnOpenTarget) then FOnOpenTarget(Target);
 end;
 
 function TBookmarksPane.InsertionAt(Y: Integer): Integer;
@@ -631,6 +659,12 @@ end;
 procedure TBookmarksPane.AddFolder(const Path: String);
 begin
   FStore.Add(Path);
+  RefreshItems;
+end;
+
+procedure TBookmarksPane.AddTarget(const Target: TBookmarkTarget);
+begin
+  FStore.AddTarget(Target);
   RefreshItems;
 end;
 

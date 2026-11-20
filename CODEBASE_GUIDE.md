@@ -80,10 +80,28 @@ and actions are connected by `src/umaincommands.pas` and `fmain.lfm`; published
 
 ## Bookmarks and preview
 
-`src/ufolderbookmarks.pas` is the ordered folder/label model and serialization.
+`src/ufolderbookmarks.pas` is the ordered bookmark/label model and serialization.
+Its `TBookmarkTarget` stores a path, label and kind (folder, file, drive, shell
+folder/file or This PC). Version 2 JSON and `.fbm` exports preserve these kinds;
+the reader also accepts version 1 folder lists. Live and explicitly saved
+snapshots include the kinds alongside paths/labels. Do not infer file type by
+probing storage when loading, matching or drawing bookmarks.
+
+`src/ubookmarktarget.pas` resolves a target from the existing `IFileSource` and
+`TFile` snapshot. It uses This PC drive links, filesystem real paths and native
+`TShellFileSource` device paths/attributes. Keep virtual shell paths intact;
+never expand them as UNC paths. Context-menu commands capture these targets
+before focus/selection changes, using `TMainCommands.AddFilesToBookmarks` for
+both the native file menu and folder helper result.
+
 `src/ubookmarkspane.pas` owns its UI, context menus, reorder and operation toolbar.
 Only explicit Save changes the startup bookmark list; import/export serve
 migration/backup. Opening a bookmark targets the fixed left file pane.
+`OnOpenTarget` delegates navigation to the main form and existing
+`ChooseFileSource`; file bookmarks reveal/select their file in its parent
+without executing it. Pane icons are cached by kind, with no per-row shell or
+device lookup. Both source-owned This PC and native Windows device context
+menus reuse the existing bookmark action/model.
 
 `src/umediapreviewpane.pas` owns the preview surface/player controls. Existing
 text/image workers perform bounded asynchronous reads/decoding. Selection
@@ -136,7 +154,8 @@ than creating a second feature implementation just for tests. Relevant runners:
 
 - `test-sort-preview.ps1`: real sort menus, selection, pane geometry and dragging.
 - `test-window-move.ps1`: native window dragging, hidden-owner updates and saved bounds.
-- `test-folder-context-menu.ps1`: native menu/bitmaps and isolated helper lifecycle.
+- `test-folder-context-menu.ps1`: native menu/bitmaps, isolated helper lifecycle,
+  and actual file/drive/device bookmark actions, activation and explicit Save.
 - `test-disk-image-mount.ps1`: native Windows Mount and file-association preservation.
 - `test-media-collection.ps1`: fixed gaps, zoom, box selection and thumbnail cache.
 - `test-automatic-view.ps1`: templates, manual choices, navigation and stale work.
