@@ -1070,3 +1070,22 @@ from about 187 ms to 49-62 ms; total movement timing remained around 11-13 ms pe
 update, close to the empty form. These timings include Windows/compositor and
 desktop scheduling and do not establish a guaranteed frame rate. The 80-tab
 fixture passes the same movement and persistence invariants.
+
+### About-page developer and company identity
+
+The existing About memo now leads with Fantaz File Explorer, **Developer: Lee
+Soon**, **Company: Firmacrest InfoSystems**, and a 2026 copyright notice for
+their original Fantaz contributions. Its reserved-rights statement explicitly
+allows rights granted by the applicable licenses. This Double Commander-derived
+application retains GNU GPL v2-or-later licensing and the full existing upstream
+developer, contributor and icon credits; the application is not relabeled as
+closed-source commercial software. The existing homepage footer is labeled
+**Upstream project** to distinguish it from Firmacrest's identity.
+
+Before editing, the original Pascal/form resources and rendered memo text were
+copied to `.tools/backups/about-before-r37/`, with SHA256 hashes and the r36 Git
+revision in BACKUP-INFO.json. The original content is also preserved in checkpoint
+0036. Validation compared the entire upstream memo section against that backup,
+completed a full Windows x64 DarkWin build and opened the actual revised About
+dialog in an isolated app instance. The developer/company, copyright, license,
+credits and upstream footer were visually checked at the standard window size.

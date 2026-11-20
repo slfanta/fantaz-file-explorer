@@ -46,7 +46,7 @@ object frmAbout: TfrmAbout
       Width = 65
       Anchors = [akLeft, akBottom]
       BorderSpacing.Bottom = 15
-      Caption = 'Home Page:'
+      Caption = 'Upstream project:'
       ParentColor = False
       ParentFont = False
     end
@@ -128,7 +128,7 @@ object frmAbout: TfrmAbout
       Top = 80
       Width = 111
       BorderSpacing.CellAlignHorizontal = ccaLeftTop
-      Caption = 'Double Commander'
+      Caption = 'Fantaz File Explorer'
       Font.Color = clRed
       Font.Style = [fsBold]
       ParentColor = False

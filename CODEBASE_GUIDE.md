@@ -51,6 +51,12 @@ Open Options through `ShowOptions` in `src/foptions.pas`, then use its
 search cache before constructing `TfrmOptions`; a direct constructor call
 bypasses a prerequisite. Use the existing dialog/page lifecycle in tests too.
 
+The About dialog is `src/fAbout.pas` / `fAbout.lfm`, opened by `ShowAboutBox`.
+Its existing memo starts with the maintained product's developer/company and
+original-contribution copyright, followed by the complete upstream notices.
+The footer URL is explicitly the upstream project link. Keep GPL/third-party
+attribution and distribution terms when changing product identity text.
+
 ## File model, views and background work
 
 `src/fileviews/ufileview.pas` is the file-view/model boundary. It owns listing,

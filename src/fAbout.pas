@@ -80,6 +80,15 @@ uses
 const
   cIndention = LineEnding + #32#32;
   cAboutMsg =
+    'Fantaz File Explorer' + LineEnding + LineEnding +
+    'Developer: Lee Soon' + LineEnding +
+    'Company: Firmacrest InfoSystems' + LineEnding + LineEnding +
+    'Original Fantaz contributions:' + LineEnding +
+    'Copyright (C) 2026 Lee Soon and Firmacrest InfoSystems.' + LineEnding +
+    'All rights reserved except as granted by the applicable licenses.' + LineEnding + LineEnding +
+    'License: GNU General Public License, version 2 or later.' + LineEnding +
+    'Based on Double Commander. See doc/COPYING.txt for the license.' + LineEnding + LineEnding +
+    'Upstream Double Commander credits:' + LineEnding +
     'This program is free software under GNU GPL 2 license, see COPYING.txt file.' + LineEnding + LineEnding +
     'Active developers: '+ cIndention +
     'Alexander Koblov (alexx2000@mail.ru) - author, core developer' + cIndention +
@@ -168,6 +177,7 @@ procedure TfrmAbout.frmAboutShow(Sender: TObject);
 begin
   Caption := 'About ' + dcProductName;
   lblTitle.Caption := dcProductName;
+  lblHomePage.Caption := 'Upstream project:';
   memInfo.Lines.Text         := cAboutMsg;
   memInfo.CaretPos           := Classes.Point(0, 0);
 
