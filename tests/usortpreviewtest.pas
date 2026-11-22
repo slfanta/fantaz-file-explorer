@@ -291,6 +291,13 @@ var
     Check(Preview.Width = InitialWidth, Context + ': dragging right shrinks preview');
     WriteLn(Context, ': drag checks passed');
   end;
+  procedure CheckPreviewEdge(const Context: String);
+  begin
+    Application.ProcessMessages;
+    Check(Divider.Left + Divider.Width = Preview.Left, Context + ': divider on preview left edge');
+    Check(Divider.ResizeControl = Preview, Context + ': divider targets preview');
+    Check(Preview.Left + Preview.Width = frmMain.ClientWidth, Context + ': preview at window right edge');
+  end;
   procedure Toggle(const Caption: String);
   var N: Integer;
   begin
@@ -346,6 +353,34 @@ begin
   Check(Divider.Width >= MulDiv(8, Screen.PixelsPerInch, 96), 'DPI-scaled divider hit area');
   Check(Divider.Left + Divider.Width = Preview.Left, 'Divider tracks the resized preview');
   CheckDrag('Restored preview');
+  // Recreate the reported reversed alRight sibling order. A normal layout
+  // refresh must repair it, including an already-running affected window.
+  frmMain.DisableAlign;
+  try Divider.Left := frmMain.ClientWidth;
+  finally frmMain.EnableAlign; end;
+  Application.ProcessMessages;
+  Check(Divider.Left > Preview.Left, 'Reproduce divider outside the preview');
+  frmMain.UpdateWindowView;
+  CheckPreviewEdge('Repair reversed side-pane order');
+  CheckDrag('Repaired preview');
+  frmMain.WindowState := wsNormal;
+  frmMain.Width := Max(frmMain.Constraints.MinWidth, MulDiv(962, Screen.PixelsPerInch, 120));
+  CheckPreviewEdge('Restored to narrow window');
+  frmMain.WindowState := wsMaximized;
+  CheckPreviewEdge('Maximized preview');
+  frmMain.WindowState := wsNormal;
+  CheckPreviewEdge('Restored preview again');
+  // An invisible right-aligned control keeps stale bounds while the window
+  // changes size. Reopening must not sort the divider outside its preview.
+  Toggle('Preview pane');
+  frmMain.WindowState := wsNormal;
+  frmMain.Width := frmMain.Constraints.MinWidth + MulDiv(100, Screen.PixelsPerInch, 96);
+  Application.ProcessMessages;
+  Toggle('Preview pane');
+  Check(Divider.Left + Divider.Width = Preview.Left, 'Preview divider stays inside after resizing while hidden');
+  frmMain.Width := Max(frmMain.Width, MulDiv(1200, Screen.PixelsPerInch, 96));
+  CheckDrag('Resized while hidden');
+  if not frmMain.pnlRight.Visible then Toggle('Right file pane');
   Toggle('Preview pane');
   Toggle('Preview pane');
   CheckDrag('Reopened preview');

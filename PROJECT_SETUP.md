@@ -1142,3 +1142,23 @@ PC sources, device metadata capture, activation callbacks and explicit-save
 round trips. Device fixtures use synthetic shell metadata; browsing a physical
 phone/device was not exercised. The existing This PC performance regression also
 passes source lifecycle, bookmarking, menu sizing and 80-tab deferred resizing.
+
+### Keep the preview divider on its left edge
+
+The preview and its divider are separate LCL `alRight` siblings. LCL sorts them
+by their current bounds, so a reversed/stale order can put the divider against
+the window's far-right edge and leave it without the intended resize target.
+`TfrmMain.FitSidePanes` now rebinds the existing `TPaneSplitter.ResizeControl` to
+the preview after width allocation and before alignment resumes whenever their
+edges disagree. This repairs an incorrect order during ordinary layout refresh,
+startup, resizing and show/hide, while retaining LCL's sizing/constraints and
+the shared divider's deferred drag behavior.
+
+The existing sort/preview regression now recreates the reported reversed sibling
+order and checks repair, pointer hit testing and dragging in both directions.
+It also checks maximize/restore, resizing with preview hidden, reopening, and
+one/two file panes. `test-sort-preview.ps1 -SingleFilePane` covers a restored
+single file pane, alongside the default two-pane fixture. The repair assertion
+fails on the prior source, establishing that the regression detects this bug.
+Both fixtures pass the repair/drag checks, existing divider/dialog checks and
+logical-width persistence validation with the corrected source.

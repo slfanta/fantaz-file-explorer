@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$PortableDirectory = ''
+    [string]$PortableDirectory = '',
+    [switch]$SingleFilePane
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,7 +26,8 @@ foreach ($item in Get-ChildItem -LiteralPath $PortableDirectory -Force) {
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build-shell-bridge.ps1') -OutputDirectory $testApp
 if ($LASTEXITCODE -ne 0) { throw 'Native shell bridge build failed.' }
 # Reproduce a restored preview pane, rather than only toggling it after startup.
-[IO.File]::WriteAllText((Join-Path $testSettings 'doublecmd.xml'), '<doublecmd><MainWindow><Panes><RightVisible>True</RightVisible><PreviewVisible>True</PreviewVisible><PreviewWidth>250</PreviewWidth></Panes></MainWindow></doublecmd>')
+$rightVisible = if ($SingleFilePane) { 'False' } else { 'True' }
+[IO.File]::WriteAllText((Join-Path $testSettings 'doublecmd.xml'), '<doublecmd><MainWindow><Position Save="True"><Width>962</Width><Height>822</Height><PixelsPerInch>120</PixelsPerInch><Maximized>True</Maximized></Position><Panes><RightVisible>' + $rightVisible + '</RightVisible><PreviewVisible>True</PreviewVisible><PreviewWidth>355</PreviewWidth></Panes></MainWindow></doublecmd>')
 $previousPath = $env:PATH
 Push-Location -LiteralPath $repoRoot
 try {

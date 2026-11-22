@@ -5268,6 +5268,11 @@ begin
       FBookmarksPane.Constraints.MinWidth, FMediaPreview.Constraints.MinWidth, Bookmarks, Preview);
     if FBookmarksPane.Visible and (FBookmarksPane.Width <> Bookmarks) then FBookmarksPane.Width := Bookmarks;
     if FMediaPreview.Visible and (FMediaPreview.Width <> Preview) then FMediaPreview.Width := Preview;
+    // LCL orders alRight siblings by their bounds. Rebind after sizing (and
+    // before alignment resumes) so stale/hidden bounds cannot put the splitter
+    // outside the preview or leave it without the intended resize control.
+    if FMediaPreview.Visible and (FPreviewSplitter.BoundsRect.Right <> FMediaPreview.Left) then
+      FPreviewSplitter.ResizeControl := FMediaPreview;
   finally
     EnableAlign;
     FFittingSidePanes := False;

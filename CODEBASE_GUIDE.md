@@ -31,7 +31,11 @@ Its default `rsLine` updates pane layout on release. Do not implement another
 drag state machine or divider painting in a form.
 
 - For ordinary side panes, set `Align` and the existing `OnCanResize` / `OnMoved`
-  callbacks. LCL finds the adjacent control through `ResizeControl`.
+  callbacks. LCL finds the adjacent control through `ResizeControl`. Aligned
+  siblings are ordered by their bounds, including stale bounds after hiding or
+  resizing. `TfrmMain.FitSidePanes` rebinds the preview's `ResizeControl` before
+  resuming alignment when needed, keeping its divider on the preview's left
+  edge. Preserve that ordering invariant when changing sidebar layout.
 - For an existing manually positioned layout, use `Align=alNone`, `Anchors=[]`,
   `ResizeAnchor=akLeft` or `akTop`, and `ResizeControl`. `OnCanOffset` supplies
   bounds; `OnMoved` applies the host's layout. `OnPositionHint` can format a
