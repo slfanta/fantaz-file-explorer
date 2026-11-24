@@ -5,7 +5,7 @@ unit uBookmarksPane;
 interface
 
 uses Classes, SysUtils, Controls, ExtCtrls, StdCtrls, Graphics, Menus,
-  KASToolBar, KASToolItems, uFolderBookmarks;
+  KASToolBar, KASToolItems, uFolderBookmarks, uDragDropEx;
 
 type
   TBookmarkTargetEvent = procedure(const Target: TBookmarkTarget) of object;
@@ -30,6 +30,14 @@ type
     FDragged: Boolean;
     FFolderIcon, FFileIcon, FDriveIcon, FDeviceIcon: TBitmap;
     FOnOpenTarget: TBookmarkTargetEvent;
+    FNativeDropTarget: TDragDropTarget;
+    FIncomingSource: TObject;
+    FIncomingTarget: TBookmarkTarget;
+    FIncomingAllowed: Boolean;
+    procedure CaptureDropSource(Source: TObject);
+    procedure ClearDropIndicator;
+    procedure UpdateDropFeedback(Y: Integer);
+    procedure AddDropTarget(const Target: TBookmarkTarget; Y: Integer);
     procedure RefreshItems;
     procedure DrawItem(Control: TWinControl; Index: Integer; ARect: TRect; State: TOwnerDrawState);
     procedure DrawBookmarkIcon(Sender: TObject);
@@ -53,12 +61,20 @@ type
     procedure ListFocusChanged(Sender: TObject);
     function InsertionAt(Y: Integer): Integer;
     procedure OpenFolder(Index: Integer);
+  protected
+    procedure InitializeWnd; override;
+    procedure FinalizeWnd; override;
+    function ExternalDragEnter(var Effect: TDropEffect; ScreenPoint: TPoint): Boolean;
+    function ExternalDragOver(var Effect: TDropEffect; ScreenPoint: TPoint): Boolean;
+    function ExternalDrop(const FileNames: TStringList; Effect: TDropEffect; ScreenPoint: TPoint): Boolean;
+    function ExternalDragLeave: Boolean;
   public
     constructor Create(AOwner: TComponent; const FileName: String); reintroduce;
     destructor Destroy; override;
     procedure AddFolder(const Path: String);
     procedure AddTarget(const Target: TBookmarkTarget);
     procedure ActivateBookmark(Index: Integer);
+    procedure ClearDropFeedback;
     function RenameFocusedItem: Boolean;
     procedure TogglePane;
     procedure SavePreferences;
@@ -72,7 +88,7 @@ type
 implementation
 
 uses Forms, LCLType, LCLIntf, Math, Dialogs, LazFileUtils, uGlobs,
-  uPixmapManager;
+  uPixmapManager, uBookmarkTarget, uFileView, uFile, uFileSystemFileSource, uFileSource;
 
 constructor TBookmarksPane.Create(AOwner: TComponent; const FileName: String);
 var
@@ -184,6 +200,12 @@ begin
   FList.OnEnter := @ListFocusChanged;
   FList.OnExit := @ListFocusChanged;
   FList.ShowHint := True;
+  OnDragOver := @ListDragOver;
+  OnDragDrop := @ListDragDrop;
+  Header.OnDragOver := @ListDragOver;
+  Header.OnDragDrop := @ListDragDrop;
+  FOperations.OnDragOver := @ListDragOver;
+  FOperations.OnDragDrop := @ListDragDrop;
 
   FEmpty := TLabel.Create(Self);
   FEmpty.Parent := Self;
@@ -193,6 +215,8 @@ begin
   FEmpty.BorderSpacing.Around := MulDiv(6, Screen.PixelsPerInch, 96);
   FEmpty.Caption := 'Right-click a file, folder, drive or device and choose Add to bookmarks.';
   FEmpty.Font.Assign(Font);
+  FEmpty.OnDragOver := @ListDragOver;
+  FEmpty.OnDragDrop := @ListDragDrop;
   if FStore.LoadError <> '' then FEmpty.Caption := 'Bookmarks could not be loaded. The saved list has been preserved.';
 
   FPopup := TPopupMenu.Create(Self);
@@ -232,12 +256,32 @@ end;
 
 destructor TBookmarksPane.Destroy;
 begin
+  FreeAndNil(FNativeDropTarget);
   FFolderIcon.Free;
   FFileIcon.Free;
   FDriveIcon.Free;
   FDeviceIcon.Free;
   FStore.Free;
   inherited Destroy;
+end;
+
+procedure TBookmarksPane.InitializeWnd;
+begin
+  inherited InitializeWnd;
+  FNativeDropTarget := CreateDragDropTarget(Self);
+  if Assigned(FNativeDropTarget) then
+  begin
+    FNativeDropTarget.FileNamesOnly := True;
+    FNativeDropTarget.MaxFileCount := 1;
+    FNativeDropTarget.RegisterEvents(@ExternalDragEnter, @ExternalDragOver,
+      @ExternalDrop, @ExternalDragLeave);
+  end;
+end;
+
+procedure TBookmarksPane.FinalizeWnd;
+begin
+  FreeAndNil(FNativeDropTarget);
+  inherited FinalizeWnd;
 end;
 
 procedure TBookmarksPane.RefreshItems;
@@ -601,27 +645,161 @@ begin
   if Y >= (R.Top + R.Bottom) div 2 then Inc(Result);
 end;
 
-procedure TBookmarksPane.ListDragOver(Sender, Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+procedure TBookmarksPane.ClearDropFeedback;
 begin
-  Accept := (Source = FList) and (FDragIndex >= 0);
-  if not Accept then Exit;
-  FHoverIndex := -1;
-  if State = dsDragLeave then FInsertionIndex := -1 else FInsertionIndex := InsertionAt(Y);
+  FIncomingSource := nil;
+  FIncomingAllowed := False;
+  FIncomingTarget := Default(TBookmarkTarget);
+  ClearDropIndicator;
+end;
+
+procedure TBookmarksPane.ClearDropIndicator;
+begin
+  if FInsertionIndex <> -1 then
+  begin
+    FInsertionIndex := -1;
+    FList.Invalidate;
+  end;
+end;
+
+procedure TBookmarksPane.CaptureDropSource(Source: TObject);
+var View: TFileView; AFile: TFile;
+begin
+  FIncomingSource := Source;
+  FIncomingAllowed := False;
+  if FStore.LoadError <> '' then Exit;
+  if not (Source is TWinControl) or not (TWinControl(Source).Parent is TFileView) then Exit;
+  View := TFileView(TWinControl(Source).Parent);
+  AFile := View.CloneSingleSelectedOrActiveFile;
+  try
+    FIncomingAllowed := TryBookmarkTarget(View.FileSource, AFile, FIncomingTarget) and
+      (FIncomingTarget.Kind in [bkFile, bkFolder, bkShellFile, bkShellFolder]);
+  finally AFile.Free; end;
+end;
+
+procedure TBookmarksPane.UpdateDropFeedback(Y: Integer);
+var Index: Integer;
+begin
+  Index := InsertionAt(Y);
+  if (FInsertionIndex <> Index) or (FHoverIndex <> -1) then
+  begin
+    FInsertionIndex := Index;
+    FHoverIndex := -1;
+    FList.Invalidate;
+  end;
   if Y < FList.ItemHeight then FList.TopIndex := Max(0, FList.TopIndex - 1)
   else if Y > FList.ClientHeight - FList.ItemHeight then
     FList.TopIndex := Min(Max(0, FStore.Count - 1), FList.TopIndex + 1);
-  FList.Invalidate;
+end;
+
+procedure TBookmarksPane.AddDropTarget(const Target: TBookmarkTarget; Y: Integer);
+var Position: Integer;
+begin
+  Position := InsertionAt(Y);
+  // Reuse validation, deduplication, ordering and explicit Save. One UI refresh
+  // after the committed in-memory edit; duplicates retain their custom labels.
+  if FStore.AddTarget(Target) then
+  begin
+    FStore.Move(FStore.Count - 1, Position);
+    RefreshItems;
+  end;
+end;
+
+procedure TBookmarksPane.ListDragOver(Sender, Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+var Point: TPoint;
+begin
+  Accept := False;
+  if Source = FList then Accept := FDragIndex >= 0
+  else
+  begin
+    if (Source <> FIncomingSource) or (State = dsDragEnter) then CaptureDropSource(Source);
+    Accept := FIncomingAllowed;
+  end;
+  // LCL sends dsDragLeave immediately before an accepted drop. Clear drawing
+  // only here; retain both acceptance and the snapshot until Drop/EndDrag.
+  if State = dsDragLeave then
+  begin
+    ClearDropIndicator;
+    Exit;
+  end;
+  if not Accept then Exit;
+  Point := FList.ScreenToClient(TControl(Sender).ClientToScreen(Classes.Point(X, Y)));
+  UpdateDropFeedback(Point.Y);
 end;
 
 procedure TBookmarksPane.ListDragDrop(Sender, Source: TObject; X, Y: Integer);
+var Point: TPoint;
 begin
-  if Source <> FList then Exit;
+  Point := FList.ScreenToClient(TControl(Sender).ClientToScreen(Classes.Point(X, Y)));
   try
-    FStore.Move(FDragIndex, InsertionAt(Y));
-    RefreshItems;
+    if Source = FList then
+    begin
+      FStore.Move(FDragIndex, InsertionAt(Point.Y));
+      RefreshItems;
+    end
+    else if (Source = FIncomingSource) and FIncomingAllowed then
+      AddDropTarget(FIncomingTarget, Point.Y);
   except
     on E: Exception do MessageDlg('Bookmarks', E.Message, mtError, [mbOK], 0);
   end;
+  ClearDropFeedback;
+end;
+
+function TBookmarksPane.ExternalDragEnter(var Effect: TDropEffect; ScreenPoint: TPoint): Boolean;
+begin
+  ClearDropFeedback;
+  if Assigned(ExternalDragSourceControl) then CaptureDropSource(ExternalDragSourceControl);
+  Result := ExternalDragOver(Effect, ScreenPoint);
+end;
+
+function TBookmarksPane.ExternalDragOver(var Effect: TDropEffect; ScreenPoint: TPoint): Boolean;
+begin
+  Result := (FStore.LoadError = '') and
+    (not Assigned(ExternalDragSourceControl) or FIncomingAllowed);
+  if Result then
+  begin
+    Effect := DropLinkEffect;
+    UpdateDropFeedback(FList.ScreenToClient(ScreenPoint).Y);
+  end
+  else Effect := DropNoEffect;
+end;
+
+function TBookmarksPane.ExternalDrop(const FileNames: TStringList; Effect: TDropEffect; ScreenPoint: TPoint): Boolean;
+var AFile: TFile; Target: TBookmarkTarget; SourceFS: IFileSource;
+begin
+  Result := False;
+  try
+    if not Assigned(FileNames) or (FileNames.Count <> 1) then Exit;
+    try
+      if Assigned(ExternalDragSourceControl) then
+      begin
+        if not FIncomingAllowed then Exit;
+        Target := FIncomingTarget;
+      end
+      else
+      begin
+        if not FilenameIsAbsolute(FileNames[0]) or (Pos(#0, FileNames[0]) > 0) then Exit;
+        AFile := TFileSystemFileSource.CreateFileFromFile(FileNames[0]);
+        try
+          SourceFS := TFileSystemFileSource.GetFileSource;
+          if not TryBookmarkTarget(SourceFS, AFile, Target) or
+             not (Target.Kind in [bkFile, bkFolder]) then Exit;
+        finally SourceFS := nil; AFile.Free; end;
+      end;
+      AddDropTarget(Target, FList.ScreenToClient(ScreenPoint).Y);
+      Result := True;
+    except
+      // Unavailable/stale external paths are rejected without an operation or
+      // a modal dialog inside Windows' synchronous OLE drop callback.
+      on E: Exception do Result := False;
+    end;
+  finally ClearDropFeedback; end;
+end;
+
+function TBookmarksPane.ExternalDragLeave: Boolean;
+begin
+  ClearDropFeedback;
+  Result := True;
 end;
 
 procedure TBookmarksPane.ListEndDrag(Sender, Target: TObject; X, Y: Integer);

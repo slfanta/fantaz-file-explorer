@@ -482,6 +482,7 @@ end;
 
 procedure TFileViewWithMainCtrl.ClearAfterDragDrop;
 begin
+  frmMain.EndBookmarkDrag;
   tmMouseScroll.Enabled := False;
   // Clear some control specific flags.
   MainControl.ControlState := MainControl.ControlState - [csClicked, csLButtonDown];

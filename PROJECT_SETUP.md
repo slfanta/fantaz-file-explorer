@@ -1187,3 +1187,28 @@ manual refresh rather than an automatic watcher update.
 The same application fixture also passes with no shortcut file, confirming
 first-run defaults provide both F5 and Ctrl+R. Both runs preserve file contents
 and the existing folder/device bookmark and native-context-menu regressions.
+
+### Drop one file or folder into bookmarks
+
+Dragging exactly one file/folder from a Fantaz file pane or Windows into the
+bookmarks pane adds it at the insertion line. Multiple-item and empty payloads
+are ignored. Existing bookmark reordering, custom labels, duplicate prevention,
+and explicit Save semantics are reused; dropping does not copy, move, open or
+rename the source item. Missing external paths are rejected without an OLE modal.
+
+The file-view model supplies a bounded single-target clone, stopping at a second
+selected row. The bookmark pane resolves that snapshot once on entry, retaining
+it across focus/selection changes; hover updates only its insertion position.
+Windows drop registration follows native handle initialization/finalization.
+The shared adapter has an optional file-name-only/count-limit policy: it checks
+HDROP count before allocating names, rejects text/virtual-file materialization,
+does no repeated payload reads during hover and revalidates on drop. Default
+file-pane and toolbar drop behavior is unchanged. End/cancel reuses the existing
+source drag lifecycle to clear captured targets and feedback without polling.
+
+The existing folder-context app runner includes single-file/folder insertion,
+multi/empty rejection, source/Unicode snapshot retention, duplicate/custom labels,
+explicit Save, source-file preservation, reordering and cancellation checks. Its
+native adapter fixture exercises a 10,001-item rejection and verifies that 1,000
+hover events cause no further data-object reads, without accessing that fixture's
+offline storage paths.

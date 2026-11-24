@@ -437,6 +437,9 @@ type
        Caller is responsible for freeing the list.
     }
     function CloneSelectedOrActiveFiles: TFiles;
+    // Return one operation target, or nil for zero/multiple targets. Stop at
+    // the second selected row and clone only the single accepted file.
+    function CloneSingleSelectedOrActiveFile: TFile;
     function CloneSelectedOrActiveDirectories: TFiles;
 
     function GetActiveFileName: String;
@@ -1740,6 +1743,21 @@ begin
     if IsItemValid(aFile) then
       Result.Add(aFile.FSFile.Clone);
   end;
+end;
+
+function TFileView.CloneSingleSelectedOrActiveFile: TFile;
+var I: Integer; Single: TDisplayFile;
+begin
+  Result := nil;
+  Single := nil;
+  for I := 0 to FFiles.Count - 1 do
+    if FFiles[I].Selected then
+    begin
+      if Assigned(Single) then Exit;
+      Single := FFiles[I];
+    end;
+  if not Assigned(Single) and not FExplicitSelection then Single := GetActiveDisplayFile;
+  if IsItemValid(Single) then Result := Single.FSFile.Clone;
 end;
 
 function TFileView.CloneSelectedOrActiveDirectories: TFiles;

@@ -64,6 +64,13 @@ type
     FHandle: HWND;
     FReleased: Boolean;
     FDragDropTarget: TDragDropTargetWindows;
+    FFileNamesAllowed: Boolean;
+    function ReadFileNames(const DataObj: IDataObject; NamesNeeded: Boolean;
+      out Names: TStringList): Boolean;
+    function FileNamesFeedback(Entering: Boolean; grfKeyState: DWORD;
+      pt: TPoint; var Effect: DWORD): HRESULT;
+    function DropFileNames(const DataObj: IDataObject; grfKeyState: DWORD;
+      pt: TPoint; var Effect: DWORD): HRESULT;
   protected
     function GetFiles(const dataObj: IDataObject; ChosenFormat: TFormatETC;
                       out FileNames: TStringList; out Medium: TSTGMedium): HRESULT;
@@ -169,7 +176,7 @@ type
 
     procedure UnregisterEvents; override;
 
-  private
+  protected
     FDragDropTarget: TFileDropTarget;
   end;
 
@@ -740,7 +747,13 @@ function TFileDropTarget.DragEnter(const dataObj: IDataObject;
   grfKeyState: LongWord; pt: TPoint; var dwEffect: LongWord): HResult; stdcall;
 var
   DropEffect: TDropEffect;
+  Names: TStringList;
 begin
+  if FDragDropTarget.FileNamesOnly then
+  begin
+    FFileNamesAllowed := ReadFileNames(dataObj, False, Names);
+    Exit(FileNamesFeedback(True, grfKeyState, pt, dwEffect));
+  end;
   // dwEffect parameter states which effects are allowed by the source.
   dwEffect := dwEffect and GetEffectByKeyState(grfKeyState);
 
@@ -765,6 +778,8 @@ function TFileDropTarget.DragOver(grfKeyState: LongWord; pt: TPoint; var dwEffec
 var
   DropEffect: TDropEffect;
 begin
+  if FDragDropTarget.FileNamesOnly then
+    Exit(FileNamesFeedback(False, grfKeyState, pt, dwEffect));
   // dwEffect parameter states which effects are allowed by the source.
   dwEffect := dwEffect and GetEffectByKeyState(grfKeyState);
 
@@ -787,6 +802,7 @@ end;
 { TFileDropTarget.DragLeave }
 function TFileDropTarget.DragLeave: HResult; stdcall;
 begin
+  FFileNamesAllowed := False;
   if Assigned(FDragDropTarget.GetDragLeaveEvent) then
   begin
       if FDragDropTarget.GetDragLeaveEvent() = True then
@@ -818,6 +834,7 @@ var
   FileNames, DragTextModeOfferedList: TStringList;
 
 begin
+  if FDragDropTarget.FileNamesOnly then Exit(DropFileNames(dataObj, grfKeyState, pt, dwEffect));
   DragAndDropSupportedFormatList:= TWordList.Create;
   try
     FileNames:= nil;
@@ -938,6 +955,75 @@ begin
 
   finally
     DragAndDropSupportedFormatList.Free;
+  end;
+end;
+
+function TFileDropTarget.ReadFileNames(const DataObj: IDataObject;
+  NamesNeeded: Boolean; out Names: TStringList): Boolean;
+var Format: TFormatEtc; Medium: TStgMedium; Count: UINT;
+begin
+  Result := False;
+  Names := nil;
+  Format := Default(TFormatEtc);
+  Format.cfFormat := CF_HDROP;
+  Format.dwAspect := DVASPECT_CONTENT;
+  Format.lindex := -1;
+  Format.tymed := TYMED_HGLOBAL;
+  // No format enumeration, shell binding or virtual-file materialization.
+  if DataObj.GetData(Format, Medium) <> S_OK then Exit;
+  try
+    if (Medium.tymed <> TYMED_HGLOBAL) or (Medium.hGlobal = 0) then Exit;
+    Count := DragQueryFileW(Medium.hGlobal, $FFFFFFFF, nil, 0);
+    if (Count = 0) or ((FDragDropTarget.MaxFileCount > 0) and
+       (Count > UINT(FDragDropTarget.MaxFileCount))) then Exit;
+    Result := True;
+    if NamesNeeded then
+    begin
+      Names := GetDropFilenames(Medium.hGlobal);
+      Result := Assigned(Names) and (Names.Count = Count);
+    end;
+  finally ReleaseStgMedium(@Medium); end;
+end;
+
+function TFileDropTarget.FileNamesFeedback(Entering: Boolean; grfKeyState: DWORD;
+  pt: TPoint; var Effect: DWORD): HRESULT;
+var Allowed: DWORD; DropEffect: TDropEffect; Accepted: Boolean;
+begin
+  Result := S_OK;
+  Allowed := Effect;
+  Effect := DROPEFFECT_NONE;
+  if not FFileNamesAllowed then Exit;
+  DropEffect := WinEffectToDropEffect(Allowed and GetEffectByKeyState(grfKeyState));
+  Accepted := True;
+  if Entering and Assigned(FDragDropTarget.GetDragEnterEvent) then
+    Accepted := FDragDropTarget.GetDragEnterEvent()(DropEffect, pt)
+  else if not Entering and Assigned(FDragDropTarget.GetDragOverEvent) then
+    Accepted := FDragDropTarget.GetDragOverEvent()(DropEffect, pt);
+  if not Accepted then Exit;
+  Effect := DropEffectToWinEffect(DropEffect) and Allowed;
+  // A source may offer Copy without Link. Neither authorizes a source move.
+  if (Effect = DROPEFFECT_NONE) and (DropEffect = DropLinkEffect) then
+    Effect := Allowed and DROPEFFECT_COPY;
+end;
+
+function TFileDropTarget.DropFileNames(const DataObj: IDataObject;
+  grfKeyState: DWORD; pt: TPoint; var Effect: DWORD): HRESULT;
+var Names: TStringList; DropEffect: TDropEffect;
+begin
+  Result := S_OK;
+  Names := nil;
+  try
+    FFileNamesAllowed := ReadFileNames(DataObj, True, Names);
+    FileNamesFeedback(False, grfKeyState, pt, Effect);
+    if (Effect <> DROPEFFECT_NONE) and Assigned(FDragDropTarget.GetDropEvent) then
+    begin
+      DropEffect := WinEffectToDropEffect(Effect);
+      if not FDragDropTarget.GetDropEvent()(Names, DropEffect, pt) then Effect := DROPEFFECT_NONE;
+    end
+    else Effect := DROPEFFECT_NONE;
+  finally
+    Names.Free;
+    FFileNamesAllowed := False;
   end;
 end;
 

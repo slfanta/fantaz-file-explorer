@@ -142,6 +142,8 @@ type
 
   private
     FDragDropControl: TWinControl;
+    FFileNamesOnly: Boolean;
+    FMaxFileCount: Integer;
 
     FDragEnterEvent: TDragEnterEvent;
     FDragOverEvent : TDragOverEvent;
@@ -150,6 +152,11 @@ type
 
   protected
     function GetControl: TWinControl;
+  public
+    // Optional Windows path-only policy. Reject large/virtual payloads before
+    // filename extraction; default targets retain their existing formats.
+    property FileNamesOnly: Boolean read FFileNamesOnly write FFileNamesOnly;
+    property MaxFileCount: Integer read FMaxFileCount write FMaxFileCount;
   end;
 
   { TDragDropTargetHelper }

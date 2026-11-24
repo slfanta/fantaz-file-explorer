@@ -10,7 +10,7 @@ uses Classes, SysUtils, Forms, Controls, Windows, Menus, fMain, uMainCommands,
   uFile, uFileView, uFileViewWorker, uFileSource, uFileSourceUtil, uFilePanelSelect,
   uFolderBookmarks, uBookmarkTarget, uBookmarksPane, uThisPCPath,
   uShellFileSource, uFileSystemFileSource, uGlobsPaths, uShellContextMenu,
-  StdCtrls, ExtCtrls, uGlobs, uHotkeyManager, uFileViewWithMainCtrl;
+  StdCtrls, ExtCtrls, uGlobs, uHotkeyManager, uFileViewWithMainCtrl, uBookmarkDropTest;
 
 type
   TViewAccess = class(TFileView);
@@ -359,6 +359,7 @@ begin
       if Files.Count > 0 then Check(not TryBookmarkTarget(frmMain.FrameRight.FileSource, Files[0], Target), 'Parent pseudo-row cannot be bookmarked');
     finally Files.Free; end;
     CheckKeyboard(Pane, Fixture, FileName);
+    RunBookmarkDropTest(Pane);
     WriteLn('File, drive, native devices, target retention, activation and explicit-save bookmark checks passed.');
   finally Text.Free; Imported.Free; Saved.Free; end;
 end;

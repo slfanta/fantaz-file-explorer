@@ -117,6 +117,22 @@ there. Direct bookmark activation from elsewhere still focuses the left file
 pane. Shortcut defaults and versioned migrations live in `uGlobs`' existing
 `LoadDefaultHotkeyBindings`; F5 uses `cm_Refresh`, with Ctrl+R retained.
 
+Bookmark drops use the pane's existing insertion indicator and model Move/Add
+operations. `TFileView.CloneSingleSelectedOrActiveFile` captures one eligible
+operation target without cloning a multi-selection; the pane resolves/caches it
+once on drag entry through `uBookmarkTarget`. Movement only updates the insertion
+position when it changes. `ClearAfterDragDrop` forwards end/cancel cleanup through
+`TfrmMain.EndBookmarkDrag` to clear sidebar feedback even when LCL sends no leave.
+
+External drops use `uDragDropEx.CreateDragDropTarget`, registered/unregistered in
+the bookmarks pane's `InitializeWnd`/`FinalizeWnd`. The adapter's optional Windows
+`FileNamesOnly` and `MaxFileCount` policy rejects virtual/text payloads and checks
+the HDROP count before extracting names. Entry caches eligibility, hover does not
+read data, and Drop revalidates it. Other targets retain their default formats.
+Bookmark drops request Link (Copy fallback when necessary) and never enter file
+copy/move operations. Metadata/storage validation occurs only for the accepted
+single item on drop; no directory traversal, media decoding or implicit Save.
+
 `src/umediapreviewpane.pas` owns the preview surface/player controls. Existing
 text/image workers perform bounded asynchronous reads/decoding. Selection
 updates are delayed/coalesced; hidden panes stop playback and decoding. Reuse
