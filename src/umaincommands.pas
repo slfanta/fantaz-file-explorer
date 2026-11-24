@@ -4210,6 +4210,7 @@ end;
 
 procedure TMainCommands.cm_RenameOnly(const Params: array of string);
 begin
+  if frmMain.RenameFocusedBookmark then Exit;
   frmMain.ActiveFrame.ExecuteCommand('cm_RenameOnly', Params);
 end;
 

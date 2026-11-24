@@ -1162,3 +1162,28 @@ single file pane, alongside the default two-pane fixture. The repair assertion
 fails on the prior source, establishing that the regression detects this bug.
 Both fixtures pass the repair/drag checks, existing divider/dialog checks and
 logical-width persistence validation with the corrected source.
+
+### Focused bookmark F2 and active file pane F5
+
+The existing main Rename command now delegates to the bookmarks pane when it
+contains keyboard focus. F2 edits the highlighted bookmark's label through its
+existing rename dialog, preserving the target path and explicit-Save behavior.
+Single-click/Enter bookmark navigation retains focus in the initiating list so
+F2 is immediately usable; the focused row uses the same blue style as the
+current-location highlight shown when the list is inactive. File-pane F2 keeps
+its existing inline file rename behavior.
+
+Default hotkeys version 74 replaces the old unmodified F5=Copy mapping with
+F5=Refresh through the existing hotkey manager. Ctrl+R remains a refresh shortcut;
+custom F5 commands/parameters and modified function-key mappings are preserved.
+Refresh continues through `cm_Refresh`, using the active file source and path.
+
+Validation uses the existing full-app folder-context runner with a version 73
+shortcut fixture. It checks migration, bookmark click/focus, actual F2 dialog
+target and label editing/cancel, target-file preservation, explicit Save, file
+inline rename, and F5 reload notifications/content updates in both file panes.
+Filesystem watchers are suspended in the refresh fixture so new rows demonstrate
+manual refresh rather than an automatic watcher update.
+The same application fixture also passes with no shortcut file, confirming
+first-run defaults provide both F5 and Ctrl+R. Both runs preserve file contents
+and the existing folder/device bookmark and native-context-menu regressions.

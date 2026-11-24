@@ -995,6 +995,7 @@ type
     property LeftTabs: TFileViewNotebook read nbLeft;
     procedure AddFolderBookmark(const Path: String);
     procedure AddBookmarkTarget(const Target: TBookmarkTarget);
+    function RenameFocusedBookmark: Boolean;
     procedure ToggleBookmarksPane;
     property RightTabs: TFileViewNotebook read nbRight;
     property MainSplitterPos: Double read FMainSplitterPos write SetMainSplitterPos;
@@ -5322,6 +5323,11 @@ begin
     SetActiveFrame(fpLeft);
     FrameLeft.SetFocus;
   end;
+end;
+
+function TfrmMain.RenameFocusedBookmark: Boolean;
+begin
+  Result := Assigned(FBookmarksPane) and FBookmarksPane.RenameFocusedItem;
 end;
 
 procedure TfrmMain.AddBookmarkTarget(const Target: TBookmarkTarget);

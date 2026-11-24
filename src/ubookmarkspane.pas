@@ -50,6 +50,7 @@ type
     procedure RemoveBookmark(Sender: TObject);
     procedure RenameBookmark(Sender: TObject);
     procedure ListKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure ListFocusChanged(Sender: TObject);
     function InsertionAt(Y: Integer): Integer;
     procedure OpenFolder(Index: Integer);
   public
@@ -58,6 +59,7 @@ type
     procedure AddFolder(const Path: String);
     procedure AddTarget(const Target: TBookmarkTarget);
     procedure ActivateBookmark(Index: Integer);
+    function RenameFocusedItem: Boolean;
     procedure TogglePane;
     procedure SavePreferences;
     procedure SaveBookmarks(Sender: TObject);
@@ -179,6 +181,8 @@ begin
   FList.OnDragDrop := @ListDragDrop;
   FList.OnEndDrag := @ListEndDrag;
   FList.OnKeyDown := @ListKeyDown;
+  FList.OnEnter := @ListFocusChanged;
+  FList.OnExit := @ListFocusChanged;
   FList.ShowHint := True;
 
   FEmpty := TLabel.Create(Self);
@@ -253,6 +257,7 @@ begin
   FList.ItemIndex := -1;
   FCurrentIndex := FStore.IndexOfPath(FCurrentFile);
   if FCurrentIndex < 0 then FCurrentIndex := FStore.IndexOfPath(FCurrentPath);
+  if FList.Focused then FList.ItemIndex := FCurrentIndex;
   FHoverIndex := -1;
   FExportButton.Enabled := FStore.LoadError = '';
   FSaveButton.Enabled := (FStore.LoadError = '') and FStore.Modified;
@@ -280,7 +285,8 @@ var
 begin
   FList.Canvas.Brush.Color := Color;
   FList.Canvas.Font.Assign(Font);
-  if Index = FCurrentIndex then
+  if (FList.Focused and (Index = FList.ItemIndex)) or
+     (not FList.Focused and (Index = FCurrentIndex)) then
   begin
     FList.Canvas.Brush.Color := gColors.FilePanel^.CursorColor;
     FList.Canvas.Font.Color := gColors.FilePanel^.CursorText;
@@ -553,8 +559,15 @@ begin
 end;
 
 procedure TBookmarksPane.OpenFolder(Index: Integer);
+var KeepFocus: Boolean;
 begin
+  if (Index < 0) or (Index >= FStore.Count) then Exit;
+  FList.ItemIndex := Index;
+  KeepFocus := FList.Focused;
   ActivateBookmark(Index);
+  // Opening in the fixed left pane must still allow F2/arrow navigation in
+  // the bookmark list that initiated it. Direct external activation is unchanged.
+  if KeepFocus and FList.CanFocus then FList.SetFocus;
 end;
 
 procedure TBookmarksPane.ActivateBookmark(Index: Integer);
@@ -622,19 +635,40 @@ end;
 procedure TBookmarksPane.RenameBookmark(Sender: TObject);
 var
   BookmarkName: String;
-  TopIndex: Integer;
+  TopIndex, Index: Integer;
 begin
   if (FContextIndex < 0) or (FContextIndex >= FStore.Count) then Exit;
-  BookmarkName := FStore.DisplayNames[FContextIndex];
-  if not InputQuery('Rename bookmark', 'Bookmark name (the folder stays unchanged):', BookmarkName) then Exit;
+  Index := FContextIndex;
+  BookmarkName := FStore.DisplayNames[Index];
+  if not InputQuery('Rename bookmark', 'Bookmark name (the target stays unchanged):', BookmarkName) then Exit;
   try
     TopIndex := FList.TopIndex;
-    FStore.Rename(FContextIndex, BookmarkName);
+    FStore.Rename(Index, BookmarkName);
     RefreshItems;
+    FList.ItemIndex := Index;
     FList.TopIndex := TopIndex;
   except
     on E: Exception do MessageDlg('Rename bookmark', E.Message, mtError, [mbOK], 0);
   end;
+end;
+
+function TBookmarksPane.RenameFocusedItem: Boolean;
+var Form: TCustomForm;
+begin
+  Form := GetParentForm(Self);
+  Result := Assigned(Form) and ContainsControl(Form.ActiveControl);
+  if not Result then Exit;
+  FContextIndex := FList.ItemIndex;
+  if FContextIndex < 0 then FContextIndex := FCurrentIndex;
+  // Consume the rename command even with an empty list, never fall through
+  // to renaming a file in the previously active file pane.
+  RenameBookmark(Self);
+end;
+
+procedure TBookmarksPane.ListFocusChanged(Sender: TObject);
+begin
+  if FList.Focused and (FList.ItemIndex < 0) then FList.ItemIndex := FCurrentIndex;
+  FList.Invalidate;
 end;
 
 procedure TBookmarksPane.RemoveBookmark(Sender: TObject);

@@ -9,10 +9,19 @@ implementation
 uses Classes, SysUtils, Forms, Controls, Windows, Menus, fMain, uMainCommands,
   uFile, uFileView, uFileViewWorker, uFileSource, uFileSourceUtil, uFilePanelSelect,
   uFolderBookmarks, uBookmarkTarget, uBookmarksPane, uThisPCPath,
-  uShellFileSource, uFileSystemFileSource, uGlobsPaths, uShellContextMenu;
+  uShellFileSource, uFileSystemFileSource, uGlobsPaths, uShellContextMenu,
+  StdCtrls, ExtCtrls, uGlobs, uHotkeyManager, uFileViewWithMainCtrl;
 
 type
   TViewAccess = class(TFileView);
+  TMainControlAccess = class(TFileViewWithMainCtrl);
+  TKeyboardObserver = class
+    RenameCount, ReloadCount: Integer;
+    ExpectedName, Replacement, ReloadPath: String;
+    CancelRename, DialogTargetMatches: Boolean;
+    procedure RenameDialog(Sender: TObject);
+    procedure SourceEvent(var Params: TFileSourceEventParams);
+  end;
   TActivationObserver = class
     Target: TBookmarkTarget;
     procedure Open(const Value: TBookmarkTarget);
@@ -21,6 +30,36 @@ type
 procedure Check(Value: Boolean; const Why: String);
 begin
   if not Value then raise Exception.Create(Why);
+end;
+
+procedure TKeyboardObserver.RenameDialog(Sender: TObject);
+var Form: TCustomForm; I: Integer;
+begin
+  Form := Screen.ActiveCustomForm;
+  if not Assigned(Form) or (Form = frmMain) then Exit;
+  TTimer(Sender).Enabled := False;
+  if Form.Caption <> 'Rename bookmark' then
+  begin
+    Form.ModalResult := mrCancel;
+    Exit;
+  end;
+  for I := 0 to Form.ComponentCount - 1 do
+    if Form.Components[I] is TEdit then
+    begin
+      DialogTargetMatches := TEdit(Form.Components[I]).Text = ExpectedName;
+      TEdit(Form.Components[I]).Text := Replacement;
+      Inc(RenameCount);
+      if CancelRename then Form.ModalResult := mrCancel else Form.ModalResult := mrOK;
+      Exit;
+    end;
+  Form.ModalResult := mrCancel;
+end;
+
+procedure TKeyboardObserver.SourceEvent(var Params: TFileSourceEventParams);
+begin
+  if Params.eventType <> TFileSourceEventType.reload then Exit;
+  Inc(ReloadCount);
+  if Length(Params.paths) = 1 then ReloadPath := Params.paths[0];
 end;
 
 procedure TActivationObserver.Open(const Value: TBookmarkTarget);
@@ -47,6 +86,144 @@ begin
   Result := nil;
   for I := 0 to Menu.Items.Count - 1 do
     if Menu.Items[I].Visible and (Menu.Items[I].Caption = frmMain.actAddToBookmarks.Caption) then Exit(Menu.Items[I]);
+end;
+
+procedure CheckKeyboard(Pane: TBookmarksPane; const Fixture, FileName: String);
+var
+  List: TListBox;
+  Observer: TKeyboardObserver;
+  Timer: TTimer;
+  Saved: TFolderBookmarks;
+  Text: TStringList;
+  Key: Word;
+  I, Index, LeftReloads: Integer;
+  Source: IFileSource;
+  RightPath, Marker: String;
+  R: TRect;
+  function Displayed(View: TFileView; const ItemName: String): Boolean;
+  var N: Integer;
+  begin
+    Result := False;
+    with TViewAccess(View) do
+      for N := 0 to DisplayFiles.Count - 1 do
+        if DisplayFiles[N].FSFile.Name = ItemName then Exit(True);
+  end;
+  procedure WaitDisplayed(View: TFileView; const Name: String);
+  var Deadline: QWord; N: Integer;
+  begin
+    Deadline := GetTickCount64 + 5000;
+    repeat
+      Application.ProcessMessages;
+      if Displayed(View, Name) then Exit;
+      Sleep(2);
+    until GetTickCount64 > Deadline;
+    WriteLn('Refresh wait: path=', View.CurrentPath, ' reload path=', Observer.ReloadPath,
+      ' events=', Observer.ReloadCount, ' work=', Ord(TViewAccess(View).GetCurrentWorkType));
+    with TViewAccess(View) do
+      for N := 0 to DisplayFiles.Count - 1 do WriteLn('Fixture row: ', DisplayFiles[N].FSFile.Name);
+    Check(False, 'Refresh publishes the newly created item: ' + Name);
+  end;
+  procedure Press(KeyCode: Word);
+  begin
+    Key := KeyCode;
+    frmMain.OnKeyDown(frmMain, Key, []);
+    Check(Key = 0, 'Main hotkey dispatcher consumes the shortcut');
+  end;
+begin
+  List := nil;
+  for I := 0 to Pane.ComponentCount - 1 do
+    if Pane.Components[I] is TListBox then List := TListBox(Pane.Components[I]);
+  Check(Assigned(List), 'Bookmark list for keyboard focus');
+  Observer := TKeyboardObserver.Create;
+  Timer := TTimer.Create(nil);
+  Saved := TFolderBookmarks.Create(gpCfgDir + 'bookmarks.json');
+  Text := TStringList.Create;
+  try
+    Check(HotMan.Forms.Find('Main').Hotkeys.Find(['F5']).Command = 'cm_Refresh', 'Legacy F5 Copy binding migrated to Refresh');
+    Check(HotMan.Forms.Find('Main').Hotkeys.Find(['Ctrl+R']).Command = 'cm_Refresh', 'Ctrl+R refresh remains available');
+    Saved.Load;
+    Index := Saved.IndexOfPath(FileName);
+    Check(Index >= 0, 'Saved file bookmark for rename');
+    List.SetFocus;
+    List.ItemIndex := Index;
+    R := List.ItemRect(Index);
+    List.OnMouseDown(List, mbLeft, [], 4, (R.Top + R.Bottom) div 2);
+    List.OnMouseUp(List, mbLeft, [], 4, (R.Top + R.Bottom) div 2);
+    Drain;
+    Check(List.Focused and (List.ItemIndex = Index), 'Single-click navigation keeps the bookmark list active for F2');
+    Observer.ExpectedName := List.Items[Index];
+    Observer.Replacement := 'Keyboard bookmark hint';
+    Timer.Interval := 10;
+    Timer.OnTimer := @Observer.RenameDialog;
+    Timer.Enabled := True;
+    Press(VK_F2);
+    Timer.Enabled := False;
+    Check(Observer.DialogTargetMatches and (Observer.RenameCount = 1) and (List.Items[Index] = Observer.Replacement), 'F2 renames the highlighted bookmark');
+    Check(List.Focused and (List.ItemIndex = Index), 'Rename retains list focus and the highlighted item');
+    Saved.Load;
+    Check(Saved.DisplayNames[Index] = Observer.ExpectedName, 'Keyboard rename stays unsaved until explicit Save');
+    Check(FileExists(FileName), 'F2 leaves the actual target filename unchanged');
+    Pane.SaveBookmarks(nil);
+    Saved.Load;
+    Check((Saved[Index] = FileName) and (Saved.DisplayNames[Index] = Observer.Replacement), 'Explicit Save persists the renamed label with the original path');
+    List.SetFocus;
+    List.ItemIndex := Index;
+    Observer.ExpectedName := Observer.Replacement;
+    Observer.Replacement := 'Cancelled hint';
+    Observer.CancelRename := True;
+    Timer.Enabled := True;
+    Press(VK_F2);
+    Timer.Enabled := False;
+    Check((Observer.RenameCount = 2) and (List.Items[Index] = Observer.ExpectedName), 'Cancel leaves the bookmark label unchanged');
+
+    // Exercise the existing file-rename route after moving focus out of bookmarks.
+    frmMain.SetActiveFrame(fpLeft);
+    frmMain.FrameLeft.SelectFile(FileName);
+    Press(VK_F2);
+    Application.ProcessMessages;
+    Check(TMainControlAccess(frmMain.FrameLeft).edtRename.Visible, 'F2 still opens the file pane inline rename');
+    Check(not frmMain.RenameFocusedBookmark, 'File/rename-editor focus cannot rename a bookmark');
+    // Cancel through the existing edit's Escape handler.
+    TMainControlAccess(frmMain.FrameLeft).edtRename.onKeyESCAPE(
+      TMainControlAccess(frmMain.FrameLeft).edtRename);
+    Drain;
+
+    RightPath := Fixture + 'refresh right' + DirectorySeparator;
+    ForceDirectories(RightPath);
+    Check(ChooseFileSource(frmMain.FrameRight, RightPath), 'Separate right-pane refresh fixture');
+    Drain;
+    Source := frmMain.FrameLeft.FileSource;
+    Source.AddEventListener(@Observer.SourceEvent);
+    try
+      frmMain.SetActiveFrame(fpLeft);
+      TViewAccess(frmMain.FrameLeft).EnableWatcher(False);
+      Marker := 'refreshed-left.txt';
+      Check(not Displayed(frmMain.FrameLeft, Marker), 'Left marker is initially absent');
+      Text.Text := 'Refresh fixture'; Text.SaveToFile(Fixture + Marker);
+      Observer.ReloadCount := 0;
+      Press(VK_F5);
+      WaitDisplayed(frmMain.FrameLeft, Marker);
+      Drain;
+      Check((Observer.ReloadCount = 1) and (Observer.ReloadPath = Fixture), 'F5 reloads the active left path instead of copying');
+      Check(Displayed(frmMain.FrameLeft, Marker), 'F5 publishes newly created left-pane contents');
+      Check(not FileExists(RightPath + Marker), 'F5 does not copy the selected file to the opposite pane');
+      LeftReloads := Observer.ReloadCount;
+      frmMain.SetActiveFrame(fpRight);
+      TViewAccess(frmMain.FrameRight).EnableWatcher(False);
+      Marker := 'refreshed-right.txt';
+      Text.SaveToFile(RightPath + Marker);
+      Press(VK_F5);
+      WaitDisplayed(frmMain.FrameRight, Marker);
+      Drain;
+      Check((Observer.ReloadCount = LeftReloads + 1) and (Observer.ReloadPath = RightPath), 'F5 follows the active right pane');
+      Check(Displayed(frmMain.FrameRight, Marker), 'F5 publishes newly created right-pane contents');
+    finally
+      Source.RemoveEventListener(@Observer.SourceEvent);
+      TViewAccess(frmMain.FrameLeft).EnableWatcher(True);
+      TViewAccess(frmMain.FrameRight).EnableWatcher(True);
+    end;
+    WriteLn('Focused bookmark F2 rename/cancel, explicit Save, file F2 and active-pane F5 refresh checks passed.');
+  finally Text.Free; Saved.Free; Timer.Free; Observer.Free; end;
 end;
 
 procedure RunBookmarkItemTest;
@@ -181,6 +358,7 @@ begin
     try
       if Files.Count > 0 then Check(not TryBookmarkTarget(frmMain.FrameRight.FileSource, Files[0], Target), 'Parent pseudo-row cannot be bookmarked');
     finally Files.Free; end;
+    CheckKeyboard(Pane, Fixture, FileName);
     WriteLn('File, drive, native devices, target retention, activation and explicit-save bookmark checks passed.');
   finally Text.Free; Imported.Free; Saved.Free; end;
 end;

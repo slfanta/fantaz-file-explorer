@@ -26,6 +26,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot
 if ($LASTEXITCODE -ne 0) { throw 'Native shell bridge build failed.' }
 # Reproduce a restored preview pane, rather than only toggling it after startup.
 [IO.File]::WriteAllText((Join-Path $testSettings 'doublecmd.xml'), '<doublecmd><MainWindow><Panes><RightVisible>True</RightVisible><PreviewVisible>True</PreviewVisible><PreviewWidth>250</PreviewWidth></Panes></MainWindow></doublecmd>')
+# Exercise the upgrade from the existing default F5=Copy shortcut file.
+[IO.File]::WriteAllText((Join-Path $testSettings 'shortcuts.scf'), '<doublecmd><Hotkeys Version="73"><Form Name="Main"><Hotkey><Shortcut>F2</Shortcut><Command>cm_RenameOnly</Command></Hotkey><Hotkey><Shortcut>F5</Shortcut><Command>cm_Copy</Command></Hotkey><Hotkey><Shortcut>Ctrl+R</Shortcut><Command>cm_Refresh</Command></Hotkey></Form></Hotkeys></doublecmd>')
 $nativeDir = Join-Path $testRoot 'native'
 New-Item -ItemType Directory -Path $nativeDir -Force > $null
 Copy-Item -LiteralPath (Join-Path $PortableDirectory 'doublecmd.exe') -Destination $nativeDir -Force

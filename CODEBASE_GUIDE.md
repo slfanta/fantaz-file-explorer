@@ -107,6 +107,16 @@ without executing it. Pane icons are cached by kind, with no per-row shell or
 device lookup. Both source-owned This PC and native Windows device context
 menus reuse the existing bookmark action/model.
 
+Bookmark keyboard rename reuses the main `cm_RenameOnly` command: it first asks
+`TfrmMain.RenameFocusedBookmark` / `TBookmarksPane.RenameFocusedItem` to handle
+focus inside the bookmarks pane, then falls back to the file view. Keep this
+focus check ahead of file rename because `THotKeyManager` handles form shortcuts
+before the child list receives KeyDown. The pane owns its label dialog and
+highlight; single-click/Enter navigation restores list focus when initiated
+there. Direct bookmark activation from elsewhere still focuses the left file
+pane. Shortcut defaults and versioned migrations live in `uGlobs`' existing
+`LoadDefaultHotkeyBindings`; F5 uses `cm_Refresh`, with Ctrl+R retained.
+
 `src/umediapreviewpane.pas` owns the preview surface/player controls. Existing
 text/image workers perform bounded asynchronous reads/decoding. Selection
 updates are delayed/coalesced; hidden panes stop playback and decoding. Reuse

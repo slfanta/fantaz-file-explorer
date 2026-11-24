@@ -180,7 +180,8 @@ procedure SetGlob1KBase(const value: UInt64);
 
 const
   { Default hotkey list version number }
-  hkVersion = 73;
+  hkVersion = 74;
+  // 74 - Main: F5 refreshes the active file pane instead of the legacy Copy.
   // 72 - In "Viewer" and "Editor" context, for macOS, added:
   //      "Cmd+G" for Find Next
   //      "Cmd+L" for Goto Line
@@ -1176,7 +1177,12 @@ begin
       AddIfNotExists(['F3','','',
                       'Shift+F3','','cursor=1',''], 'cm_View');
       AddIfNotExists(['F4'],[],'cm_Edit');
-      AddIfNotExists(['F5'],[],'cm_Copy');
+      if HotMan.Version < 74 then
+      begin
+        HMHotKey := Find(['F5']);
+        if Assigned(HMHotKey) and (HMHotKey.Command = 'cm_Copy') and
+           HMHotKey.SameParams([]) then Remove(HMHotKey);
+      end;
       AddIfNotExists(['F6'],[],'cm_Rename');
       AddIfNotExists(['F7'],[],'cm_MakeDir');
       AddIfNotExists(['F8','','',
@@ -1217,6 +1223,7 @@ begin
       AddIfNotExists(['Ctrl+Q'],[],'cm_QuickView');
       AddIfNotExists(['Ctrl+S'],[],'cm_QuickSearch');
       AddIfNotExists(['Ctrl+R'],[],'cm_Refresh');
+      if not Assigned(FindByBeginning(['F5'], True)) then Add(['F5'], [], 'cm_Refresh');
       AddIfNotExists(['Ctrl+T'],[],'cm_NewTab');
       AddIfNotExists(['Ctrl+U'],[],'cm_Exchange');
       AddIfNotExists(['Ctrl+W'],[],'cm_CloseTab');
