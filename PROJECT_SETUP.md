@@ -1212,3 +1212,24 @@ explicit Save, source-file preservation, reordering and cancellation checks. Its
 native adapter fixture exercises a 10,001-item rejection and verifies that 1,000
 hover events cause no further data-object reads, without accessing that fixture's
 offline storage paths.
+
+### Avoid repeated selection/highlight work
+
+The main file-selection callback now passes its existing file snapshot to the
+bookmark highlighter instead of cloning the active file/properties again on
+every selection. A repeated path/file pair bypasses bookmark normalization and
+linear matching. Store edits/refresh still recompute the highlight, and hidden
+bookmarks or a hidden resident window skip highlight work until shown/restored.
+No polling worker, additional timer or persistent file-source cache is added.
+
+The existing 80-tab This PC performance fixture now includes 500 synthetic
+bookmarks and 2,000 identical highlight updates. The baseline took 484 ms; after
+the change it measures 0 ms at the timer's resolution. This measures eliminated
+repeat work, not a guaranteed frame rate or an overall application speedup.
+Navigation, tab lifecycle and sidebar checks pass; the measured UI navigation
+was 31-157 ms and sidebar release 250-375 ms in the final run. An earlier run
+reached the existing 500 ms sidebar limit on a busy desktop; diagnostics now
+separate bounds/layout/settling time, and the unchanged timing check passes on
+rerun. The hidden-tab geometry invariants remain checked.
+The full bookmark/context/drop regression and resident startup/Close/reopen,
+legacy IPC, exact file selection and explicit Quit regressions also pass.

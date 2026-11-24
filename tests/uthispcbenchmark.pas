@@ -12,7 +12,7 @@ uses
   Classes, SysUtils, Forms, Controls, ExtCtrls, Types, fMain, uFileView,
   uFileSourceUtil, uThisPCPath, uBookmarksPane, uMediaPreviewPane,
   uFileViewNotebook, Menus, uFolderBookmarks, uGlobsPaths, uFile,
-  Graphics, Windows, Win32WSMenus, IntfGraphics;
+  Graphics, Windows, Win32WSMenus, IntfGraphics, fpjson;
 
 type
   TViewAccess = class(TFileView);
@@ -75,7 +75,7 @@ end;
 
 procedure ResizeSidebar(Pane: TControl; Splitter: TSplitter);
 var
-  Started: QWord;
+  Started, WidthSet, LayoutSet: QWord;
   OldWidth, InactiveIndex: Integer;
   HiddenBounds: TRect;
 begin
@@ -85,9 +85,13 @@ begin
   HiddenBounds := frmMain.LeftTabs.Page[InactiveIndex].FileView.BoundsRect;
   Started := GetTickCount64;
   Pane.Width := OldWidth + 20;
+  WidthSet := GetTickCount64;
   if Assigned(Splitter) and Assigned(Splitter.OnMoved) then Splitter.OnMoved(Splitter);
+  LayoutSet := GetTickCount64;
   Drain;
-  WriteLn(Pane.ClassName, ' divider: ', GetTickCount64 - Started, ' ms');
+  WriteLn(Pane.ClassName, ' divider: ', GetTickCount64 - Started,
+    ' ms (bounds ', WidthSet - Started, ', layout ', LayoutSet - WidthSet,
+    ', settle ', GetTickCount64 - LayoutSet, ')');
   Check(GetTickCount64 - Started < 500, 'Divider release must not resize every hidden tab');
   Check(EqualRect(HiddenBounds, frmMain.LeftTabs.Page[InactiveIndex].FileView.BoundsRect),
     'Inactive file controls retain their viewport until activated');
@@ -287,6 +291,39 @@ begin
   finally Bitmap.Free; Saved.Free; end;
 end;
 
+procedure BenchmarkBookmarkHighlight;
+var Root, Item: TJSONObject; Items: TJSONArray; Text: TStringList;
+  Pane: TBookmarksPane; I: Integer; Path, FileName: String; Started: QWord;
+begin
+  Root := TJSONObject.Create;
+  Text := TStringList.Create;
+  try
+    Root.Add('version', 2);
+    Items := TJSONArray.Create;
+    Root.Add('bookmarks', Items);
+    for I := 0 to 499 do
+    begin
+      Item := TJSONObject.Create;
+      Item.Add('kind', 'shell-folder');
+      Item.Add('path', '\\\This PC\Performance fixture\Folder' + IntToStr(I) + '\');
+      Items.Add(Item);
+    end;
+    FileName := gpCfgDir + 'bookmark-highlight-benchmark.json';
+    Text.Text := Root.FormatJSON;
+    Text.SaveToFile(FileName);
+    Pane := TBookmarksPane.Create(nil, FileName);
+    try
+      Path := '\\\This PC\Performance fixture\Folder499\';
+      Pane.SetCurrentFolder(Path);
+      Started := GetTickCount64;
+      for I := 1 to 2000 do Pane.SetCurrentFolder(Path);
+      WriteLn('Bookmark highlight: 2000 unchanged updates / 500 entries: ', GetTickCount64 - Started, ' ms');
+      Pane.SetCurrentFolder('\\\This PC\Performance fixture\Folder0\');
+      Pane.SetCurrentFolder(Path);
+    finally Pane.Free; end;
+  finally Text.Free; Root.Free; end;
+end;
+
 procedure RunThisPCBenchmark;
 var
   I, J, CommandHeight: Integer;
@@ -296,6 +333,7 @@ var
   Drive: String;
 begin
   Drain;
+  BenchmarkBookmarkHighlight;
   Bookmarks := nil; Preview := nil;
   BookmarkSplitter := nil; PreviewSplitter := nil;
   for J := 0 to frmMain.ComponentCount - 1 do

@@ -433,6 +433,9 @@ procedure TBookmarksPane.SetCurrentFolder(const Path: String; const ActiveFile: 
 var
   Index: Integer;
 begin
+  // RefreshItems recomputes this index whenever the list changes. Repeated
+  // selection/layout notifications with the same target need no path lookup.
+  if (FCurrentPath = Path) and (FCurrentFile = ActiveFile) then Exit;
   FCurrentPath := Path;
   FCurrentFile := ActiveFile;
   Index := FStore.IndexOfPath(ActiveFile);

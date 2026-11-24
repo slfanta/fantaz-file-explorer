@@ -765,7 +765,8 @@ type
     procedure SidePaneCanResize(Sender: TObject; var NewSize: Integer; var Accept: Boolean);
     procedure SidePaneMoved(Sender: TObject);
     procedure OpenBookmarkTarget(const Target: TBookmarkTarget);
-    procedure UpdateBookmarkFolder;
+    procedure UpdateBookmarkFolder; overload;
+    procedure UpdateBookmarkFolder(const AFile: TFile); overload;
     procedure PresentExternalWindow;
   private
     FMainToolBarDropTarget: TDragDropTargetHelper;
@@ -5136,16 +5137,22 @@ begin
 end;
 
 procedure TfrmMain.UpdateBookmarkFolder;
-var Target: TBookmarkTarget; AFile: TFile; ActivePath: String;
+var AFile: TFile;
 begin
-  if not Assigned(FBookmarksPane) then Exit;
+  if not Assigned(FBookmarksPane) or not FBookmarksPane.Visible or HiddenToTray then Exit;
+  AFile := nil;
+  if Assigned(FrameLeft) then AFile := FrameLeft.CloneActiveFile;
+  try UpdateBookmarkFolder(AFile); finally AFile.Free; end;
+end;
+
+procedure TfrmMain.UpdateBookmarkFolder(const AFile: TFile);
+var Target: TBookmarkTarget; ActivePath: String;
+begin
+  if not Assigned(FBookmarksPane) or not FBookmarksPane.Visible or HiddenToTray then Exit;
   if Assigned(FrameLeft) and TryBookmarkLocation(FrameLeft.FileSource, FrameLeft.CurrentPath, Target) then
   begin
     ActivePath := '';
-    AFile := FrameLeft.CloneActiveFile;
-    try
-      if Assigned(AFile) and AFile.IsNameValid and not AFile.IsDirectory then ActivePath := AFile.FullPath;
-    finally AFile.Free; end;
+    if Assigned(AFile) and AFile.IsNameValid and not AFile.IsDirectory then ActivePath := AFile.FullPath;
     FBookmarksPane.SetCurrentFolder(Target.Path, ActivePath);
   end
   else
@@ -5154,7 +5161,7 @@ end;
 
 procedure TfrmMain.FileViewPreviewChanged(FileView: TFileView; const AFile: TFile);
 begin
-  if FileView = FrameLeft then UpdateBookmarkFolder;
+  if FileView = FrameLeft then UpdateBookmarkFolder(AFile);
   if HiddenToTray or not Visible or not Assigned(FMediaPreview) or
      not FMediaPreview.Visible or (FileView <> ActiveFrame) then Exit;
   if Assigned(AFile) and AFile.IsNameValid and not AFile.IsDirectory and
@@ -5387,6 +5394,7 @@ begin
   end;
   FBookmarksSplitter.Visible := FBookmarksPane.Visible;
   actToggleBookmarksPane.Checked := FBookmarksPane.Visible;
+  if FBookmarksPane.Visible then UpdateBookmarkFolder;
   FitSidePanes;
 end;
 
@@ -7442,6 +7450,7 @@ begin
 
   if not (gAlwaysShowTrayIcon or gKeepRunningInTray) then
     ShowTrayIcon(False);
+  UpdateBookmarkFolder;
   UpdateMediaPreview;
 
   // After the main form is shown, restore the last active modal form if there was any.

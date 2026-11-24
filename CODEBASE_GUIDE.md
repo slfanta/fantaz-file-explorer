@@ -123,6 +123,8 @@ operation target without cloning a multi-selection; the pane resolves/caches it
 once on drag entry through `uBookmarkTarget`. Movement only updates the insertion
 position when it changes. `ClearAfterDragDrop` forwards end/cancel cleanup through
 `TfrmMain.EndBookmarkDrag` to clear sidebar feedback even when LCL sends no leave.
+LCL also sends a final `dsDragLeave` before Drop and uses its Accept result;
+clear only the indicator there, retaining eligibility/snapshot through Drop.
 
 External drops use `uDragDropEx.CreateDragDropTarget`, registered/unregistered in
 the bookmarks pane's `InitializeWnd`/`FinalizeWnd`. The adapter's optional Windows
@@ -132,6 +134,13 @@ read data, and Drop revalidates it. Other targets retain their default formats.
 Bookmark drops request Link (Copy fallback when necessary) and never enter file
 copy/move operations. Metadata/storage validation occurs only for the accepted
 single item on drop; no directory traversal, media decoding or implicit Save.
+
+Selection notifications already supply a borrowed `TFile`; pass it to
+`UpdateBookmarkFolder(AFile)` instead of cloning it again. The no-argument
+overload is for explicit resynchronization. Hidden bookmarks/resident windows
+skip highlight work and resynchronize on showing/restoring. The pane returns
+early for an unchanged path/file pair; `RefreshItems` recomputes highlight state
+when list edits, import or refresh change the store, so that fast path stays valid.
 
 `src/umediapreviewpane.pas` owns the preview surface/player controls. Existing
 text/image workers perform bounded asynchronous reads/decoding. Selection
