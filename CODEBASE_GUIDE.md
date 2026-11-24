@@ -125,6 +125,9 @@ position when it changes. `ClearAfterDragDrop` forwards end/cancel cleanup throu
 `TfrmMain.EndBookmarkDrag` to clear sidebar feedback even when LCL sends no leave.
 LCL also sends a final `dsDragLeave` before Drop and uses its Accept result;
 clear only the indicator there, retaining eligibility/snapshot through Drop.
+The source file view has already checked the drag threshold before calling
+`BeginDrag(True)`. Keep the immediate start: another threshold would begin at
+the destination and lose a fast/coalesced move followed directly by release.
 
 External drops use `uDragDropEx.CreateDragDropTarget`, registered/unregistered in
 the bookmarks pane's `InitializeWnd`/`FinalizeWnd`. The adapter's optional Windows

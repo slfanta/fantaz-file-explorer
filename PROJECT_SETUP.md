@@ -1233,3 +1233,19 @@ separate bounds/layout/settling time, and the unchanged timing check passes on
 rerun. The hidden-tab geometry invariants remain checked.
 The full bookmark/context/drop regression and resident startup/Close/reopen,
 legacy IPC, exact file selection and explicit Quit regressions also pass.
+
+### Start file drags after the first threshold
+
+The file-view mouse handler already checks the drag threshold, but then called
+`BeginDrag(False)`, starting another threshold at the current cursor position.
+A fast/coalesced movement followed by release could therefore select the source
+without delivering a drop. It now uses `BeginDrag(True)` after the existing
+threshold test, retaining the normal click distance and shared LCL drag lifecycle
+for all file views. No extra movement event is required at the destination.
+
+An isolated real-mouse drag reproduced the failure with the prior source and
+visually added the Unicode file bookmark after this correction. The app drop
+regression also exercises the actual LCL drag manager through enter/move/leave,
+drop and source-end cleanup, with the test window shown for native hit testing.
+The full context/bookmark/drop regression and media collection layout, zoom,
+selection, preview, cache and persistence regression pass after the correction.

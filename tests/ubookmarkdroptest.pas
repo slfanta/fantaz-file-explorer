@@ -11,7 +11,7 @@ implementation
 
 uses Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, Windows, ActiveX, Menus,
   fMain, uFileView, uFileViewWithMainCtrl, uFileViewWorker, uFileSourceUtil,
-  uFilePanelSelect, uFolderBookmarks, uDragDropEx, uOleDragDrop, uGlobsPaths, uFile, uFileSource;
+  uFilePanelSelect, uFolderBookmarks, uDragDropEx, uOleDragDrop, uGlobsPaths, uFile, uFileSource, uOSForms;
 
 type
   TPaneAccess = class(TBookmarksPane);
@@ -114,7 +114,7 @@ procedure RunBookmarkDropTest(Pane: TBookmarksPane);
 var
   List: TListBox; Source: TWinControl; Saved: TFolderBookmarks;
   Names, Text: TStringList;
-  Root, FileName, FolderName, OtherName, LeftPath: String;
+  Root, FileName, FolderName, OtherName, ManagerFile, LeftPath: String;
   I, InitialCount, FileIndex, FolderIndex, Top, LastY, SourceRefs: Integer;
   Accepted: Boolean; Effect: TDropEffect; P: TPoint; AFile: TFile;
   SourceFS: IFileSource;
@@ -148,13 +148,14 @@ begin
   FolderName := Root + 'one folder';
   FileName := Root + 'one file ' + UTF8Encode(UnicodeString(#$4E2D#$6587)) + '.txt';
   OtherName := Root + 'other.txt';
+  ManagerFile := Root + 'manager.txt';
   ForceDirectories(FolderName);
   Names := TStringList.Create;
   Text := TStringList.Create;
   Saved := TFolderBookmarks.Create(gpCfgDir + 'bookmarks.json');
   try
     Text.Text := 'Bookmark drop leaves this content intact';
-    Text.SaveToFile(FileName); Text.SaveToFile(OtherName);
+    Text.SaveToFile(FileName); Text.SaveToFile(OtherName); Text.SaveToFile(ManagerFile);
     Check(ChooseFileSource(frmMain.FrameRight, Root), 'Open drop source fixture');
     Drain;
     frmMain.SetActiveFrame(fpRight);
@@ -249,6 +250,16 @@ begin
     Pane.SaveBookmarks(nil); Saved.Load;
     Check(Saved.IndexOfPath(OtherName) >= 0, 'Native OLE adapter delivers a single file to the existing bookmark model');
     Check(SourceFS.GetRefCount = SourceRefs, 'Native drop does not retain the source interface');
+    InitialCount := List.Items.Count;
+    frmMain.FrameRight.SelectFile(ManagerFile);
+    frmMain.ShowOnTop;
+    Application.ProcessMessages;
+    Source.BeginDrag(True);
+    DragManager.DragMove(List.ClientToScreen(Classes.Point(4, 2)));
+    DragManager.DragStop(True);
+    Check(List.Items.Count = InitialCount + 1, 'Real LCL drag manager routes a single file to the bookmark list');
+    Pane.SaveBookmarks(nil); Saved.Load;
+    Check(Saved.IndexOfPath(ManagerFile) >= 0, 'Drag manager delivery persists its exact file target');
     WriteLn('Single-item bookmark drops, rejection, source retention, Save, reorder and native hover-count checks passed.');
   finally
     SourceFS := nil;

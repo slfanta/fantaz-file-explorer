@@ -1189,7 +1189,10 @@ begin
             StartDraggingExternal(AFile, X, Y);
           end
           else begin
-            MainControl.BeginDrag(False);
+            // This mouse move already crossed the drag threshold. Starting
+            // another threshold at the current pointer loses fast/coalesced
+            // drags whose next event is the release over the target.
+            MainControl.BeginDrag(True);
             // Restore selection of active file
             if (FSelectedCount > 0) and (not AFile.Selected) then MarkFile(AFile, True);
           end;
