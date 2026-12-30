@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an improvement to Fantaz File Explorer
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [existing issues](https://github.com/slfanta/fantaz-file-explorer/issues) for similar ideas. If you find a match, add your use case there.
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and where the current workflow gets in your way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should Fantaz handle it?
+      description: A concrete example of the steps and expected result helps others evaluate the idea.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or examples
+      description: Share any workarounds or sketches. Remove personal details before attaching images.

@@ -1,34 +1,43 @@
-name: "Bug report"
-labels: [bug]
-description: Report a bug or unexpected behavior
+name: Bug report
+description: Report a problem in Fantaz File Explorer for Windows
+labels: ["bug"]
 body:
-- type: markdown
-  attributes:
-    value: |
-      Before filling a new bug, please use the [search form](https://doublecmd.sourceforge.io/mantisbt/view_all_bug_page.php) to try to locate similar bugs at the old bug tracker.
-      See [Making a bug report](https://github.com/doublecmd/doublecmd/wiki/Making-a-bug-report) page for guidelines on how to make a good bug report.
-
-- type: textarea
-  attributes:
-    label: Version
-    placeholder: |
-      Double Commander
-      Version: 1.0.9
-      Revision: 222
-      Commit: a844456e4
-      Build date: 2022/12/03
-      Lazarus: 2.2.5.0
-      FPC: 3.2.2
-      Platform: x86_64-Win64-win32/win64
-      OS version: Windows 10 22H2 x86_64
-    description: |
-      Choose `Menu → Help → About` to find out.
-  validations:
-    required: true
-
-- type: textarea
-  attributes:
-    label: Description
-    placeholder: Detailed description
-  validations:
-    required: true
+  - type: markdown
+    attributes:
+      value: |
+        Search [existing issues](https://github.com/slfanta/fantaz-file-explorer/issues) first. Use sample files and remove private paths, personal details, and credentials from attachments.
+  - type: input
+    id: version
+    attributes:
+      label: Fantaz build
+      description: Copy the version and revision from Help → About, or provide a commit or checkpoint.
+      placeholder: checkpoint/0044-fast-file-drag-start
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Windows version and setup
+      placeholder: Windows 11 x64, portable build, 125% display scaling
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with the folder or view you opened. Include the keys or mouse actions you used.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Include any error message. Screenshots are optional.
+    validations:
+      required: true
